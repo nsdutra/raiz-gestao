@@ -1,5 +1,12 @@
 // ============================================================================
 // js/telas/bot-uso.js — Raiz Gestão
+// Versão: 0.13.0 · 29/11/2026
+//
+// v0.13.0 (29/11/2026, sessão 20261129-0829-avisos-entrega, demanda 9ebcc7f2; ficha aprovada pelo Nicola 29/11 08:29) — AVISOS DO
+// RAIZ: os cartões do topo ganham "Avisos entregues", "Avisos lidos" e "Falhas de entrega" do período (gestao.fn_avisos_entrega),
+// e no detalhe cada "Bot enviou" mostra se foi enviado, entregue, lido ou falhou (com o motivo) e se a pessoa respondeu em até
+// 24h. "Lido" só chega de quem deixa a confirmação de leitura ligada; vale para os avisos a partir de 29/11.
+// Versão anterior: v0.12.0
 //
 // v0.12.0 (02/10/2026, sessão 20261002-1329-adocao-atividade, plano aprovado
 // pelo Nicola) — o detalhe de mensagens ganha filtros de Pessoa, Dia e Origem
@@ -181,6 +188,8 @@ async function buCarregar() {
     const pTipo = buTipoInteracao || null;
     const pCliente = buClienteId || null;
 
+    const hojeAv = new Date();
+    const avisosP = buLerAvisos(pCliente, null, buIsoDia(new Date(hojeAv.getTime() - (buDias - 1) * 86400000)), buIsoDia(hojeAv)); // v0.13.0
     const [
         { data: resumo, error: e1 },
         { data: funcs, error: e2 },
@@ -214,6 +223,17 @@ async function buCarregar() {
         gestaoCardMetrica('Usuários ativos', totalUsuarios) +
         gestaoCardMetrica('Empresas com uso', (resumo || []).length) +
         gestaoCardMetrica('Taxa de erro', taxaErroGeral + '%', taxaErroGeral >= 10 ? 'red' : taxaErroGeral > 0 ? 'amber' : 'green');
+    // v0.13.0 — avisos do Raiz (só os que têm registro de entrega, a partir de 29/11)
+    const avisos = (await avisosP).filter(a => a.situacao !== 'sem_registro');
+    if (avisos.length) {
+        const ent = avisos.filter(a => a.situacao === 'entregue' || a.situacao === 'lido').length;
+        const lid = avisos.filter(a => a.situacao === 'lido').length;
+        const fal = avisos.filter(a => a.situacao === 'falhou').length;
+        document.getElementById('bu-cards').innerHTML +=
+            gestaoCardMetrica('Avisos entregues', `${ent}/${avisos.length}`) +
+            gestaoCardMetrica('Avisos lidos', `${lid} (${Math.round(lid / avisos.length * 100)}%)`) +
+            gestaoCardMetrica('Falhas de entrega', fal, fal ? 'red' : 'green');
+    }
 
     const maiorSerie = Math.max(1, ...(serie || []).map(s => Number(s.total)));
     document.getElementById('bu-serie').innerHTML =
@@ -239,6 +259,27 @@ function buFormatarPeriodo(dataISO, granularidade) {
     if (granularidade === 'mes') return d.toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' });
     if (granularidade === 'semana') return 'sem. ' + d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
     return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+}
+
+// v0.13.0 (9ebcc7f2) — situação de entrega dos avisos do período, para os cartões e para o detalhe
+function buIsoDia(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+async function buLerAvisos(clienteId, pessoaId, inicio, fim) {
+    const { data, error } = await dbAuth.schema('gestao').rpc('fn_avisos_entrega', {
+        p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: clienteId || null, p_pessoa_id: pessoaId || null
+    });
+    if (error) { console.warn('fn_avisos_entrega:', error.message); return []; }
+    return data || [];
+}
+const BU_ENTREGA = {
+    lido: ['✓✓ lido', 'var(--info)'], entregue: ['✓✓ entregue', 'var(--pine)'], enviado: ['✓ enviado', 'var(--sage)'],
+    aguardando: ['aguardando o WhatsApp', 'var(--sage)'], falhou: ['⚠ falhou', 'var(--danger)'], sem_registro: ['sem registro de entrega', 'var(--sage)'],
+};
+function buSeloEntrega(a) {
+    if (!a) return '';
+    const [txt, cor] = BU_ENTREGA[a.situacao] || [a.situacao, 'var(--sage)'];
+    const quando = a.situacao === 'lido' && a.lido_em ? ' ' + new Date(a.lido_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    const motivo = a.situacao === 'falhou' && a.falha_motivo ? ': ' + pmEsc(a.falha_motivo) : '';
+    return `<div style="color:${cor}">${txt}${quando}${motivo}${a.respondeu ? ' · respondeu' : ''}</div>`;
 }
 
 // --------------------------------------------------------------------------
@@ -281,6 +322,9 @@ async function buCarregarDetalhe() {
     if (error) { lista.innerHTML = `<p class="text-xs" style="color:var(--danger)">Erro ao carregar: ${pmEsc(error.message)}</p>`; return; }
 
     const linhas = data || [];
+    // v0.13.0 — casa cada "Bot enviou" com a situação de entrega (mesmo registro: pessoa + instante)
+    const avisosDet = await buLerAvisos(buDetalheClienteId, document.getElementById('bu-det-pessoa').value || null, dia || iso(ini), dia || iso(hoje));
+    const avisoDe = new Map(avisosDet.map(a => [`${a.pessoa_id}|${new Date(a.criado_em).getTime()}`, a]));
     const nEnv = linhas.filter(m => m.origem === 'enviado').length;
     document.getElementById('bu-detalhe-resumo').textContent =
         `${linhas.length} evento(s)${linhas.length === 500 ? ' (mostrando os 500 mais recentes)' : ''} · ${nEnv} enviado(s) pelo bot · ${linhas.length - nEnv} de conversa · ${dia ? 'dia ' + new Date(dia + 'T12:00:00').toLocaleDateString('pt-BR') : 'últimos ' + buDias + ' dias'}`;
@@ -296,6 +340,7 @@ async function buCarregarDetalhe() {
             <div class="text-right flex-none">
                 <div style="color:var(--ink)">${new Date(m.criado_em).toLocaleString('pt-BR')}</div>
                 <div style="color:${m.resultado === 'erro' ? 'var(--danger)' : 'var(--sage)'}">${pmEsc(m.resultado || '')}</div>
+                ${m.origem === 'enviado' ? buSeloEntrega(avisoDe.get(`${m.pessoa_id}|${new Date(m.criado_em).getTime()}`)) : ''}
             </div>
         </div>
     `).join('') || `<p class="text-xs" style="color:var(--sage)">Sem mensagens no período/filtro selecionado.</p>`;

@@ -1,6 +1,12 @@
 // ============================================================================
 // js/telas/empresas.js — Raiz Gestão
-// Versão: 0.29.0 · 23/11/2026
+// Versão: 0.30.0 · 29/11/2026
+//
+// v0.30.0 (29/11/2026, sessão 20261129-0829-avisos-entrega, demanda 9ebcc7f2; ficha aprovada pelo Nicola 29/11 08:29) — Adoção mostra
+// se a pessoa VIU os avisos do Raiz: por pessoa, avisos enviados · entregues · lidos · respondidos (respondeu ou tocou num botão
+// em até 24h) · falhas, e a data do último lido (gestao.fn_avisos_entrega, chamada junto com a fn_adocao_pessoas). "Lido" só
+// chega de quem deixa a confirmação de leitura ligada no WhatsApp; vale para os avisos a partir de 29/11.
+// Versão anterior: v0.29.0
 //
 // v0.29.0 (23/11/2026, sessão 20261123-1348-lead-ramos, demanda 2be7ea1c; FICHA_LEAD_RAMOS_ROBO_RAIZ v1.2.0, de acordo do Nicola
 // 23/11 20:23) — Links de convite: os tipos novos do banco (robo → WhatsApp do robô com o código R-<token>; familia → landing
@@ -404,14 +410,19 @@ async function edCarregarAdocao() {
     // v0.27.0 (pedido explícito, 18/09/2026: "deve mostrar tb a quantidade
     // de uso por funcionalidades mediante os filtros da tela") — mesmos
     // filtros de fn_empresas_adocao, mesma chamada em paralelo.
-    const [{ data, error }, { data: dataFunc, error: eFunc }] = await Promise.all([
+    const [{ data, error }, { data: dataFunc, error: eFunc }, { data: dataAvisos }] = await Promise.all([
         dbAuth.schema('gestao').rpc('fn_adocao_pessoas', {
             p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: clienteId, p_pessoa_id: pessoaId
         }),
         dbAuth.schema('gestao').rpc('fn_empresas_adocao_funcionalidades', {
             p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: clienteId, p_pessoa_id: pessoaId
         }),
+        // v0.30.0 (9ebcc7f2) — situação de entrega de cada aviso do período
+        dbAuth.schema('gestao').rpc('fn_avisos_entrega', {
+            p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: clienteId, p_pessoa_id: pessoaId
+        }),
     ]);
+    const avisosPorPessoa = edAvisosPorPessoa(dataAvisos || []);
     edRenderFuncionalidadesAdocao(dataFunc, eFunc);
     if (error) { el.innerHTML = `<p class="text-sm" style="color:var(--danger)">Erro: ${error.message}</p>`; return; }
 
@@ -441,10 +452,36 @@ async function edCarregarAdocao() {
                         (v) => dias ? `${v}/${dias} dia(s) ativo(s)` : `${v} dia(s) ativo(s)`)}
                     <p class="text-[11px] mt-1" style="color:var(--sage)">App ${p.dias_app} dia(s) · ${p.acoes_app} ação(ões) · último login ${fmt(p.ultimo_login)}
                         &nbsp;|&nbsp; Bot ${p.dias_bot} dia(s) · ${p.msgs_bot} mensagem(ns) · último ${fmt(p.ultimo_bot)} · ${p.envios_bot} envio(s) do bot</p>
+                    ${edAvisosLinha(avisosPorPessoa.get(p.pessoa_id), fmt)}
                 </div>`;
             }).join('')}
             </div>
         </div>`).join('') || `<p class="text-sm text-center py-8" style="color:var(--sage)">Nenhuma pessoa encontrada pro filtro selecionado.</p>`;
+}
+
+// v0.30.0 (9ebcc7f2) — avisos do Raiz por pessoa: enviados, entregues, lidos, respondidos, falhas, último lido.
+function edAvisosPorPessoa(avisos) {
+    const m = new Map();
+    for (const a of avisos) {
+        if (!a.pessoa_id) continue;
+        const t = m.get(a.pessoa_id) || { total: 0, rastreados: 0, entregues: 0, lidos: 0, respondidos: 0, falhas: 0, ultimoLido: null };
+        t.total++;
+        if (a.situacao !== 'sem_registro') t.rastreados++;
+        if (a.situacao === 'entregue' || a.situacao === 'lido') t.entregues++;
+        if (a.situacao === 'lido') t.lidos++;
+        if (a.respondeu) t.respondidos++;
+        if (a.situacao === 'falhou') t.falhas++;
+        if (a.lido_em && (!t.ultimoLido || a.lido_em > t.ultimoLido)) t.ultimoLido = a.lido_em;
+        m.set(a.pessoa_id, t);
+    }
+    return m;
+}
+function edAvisosLinha(t, fmt) {
+    if (!t || !t.total) return '';
+    const rastr = t.rastreados ? ` · ${t.entregues} entregue(s) · ${t.lidos} lido(s) · ${t.respondidos} respondido(s)` +
+        (t.falhas ? ` · <b style="color:var(--danger)">${t.falhas} falha(s)</b>` : '') + ` · último lido ${fmt(t.ultimoLido)}` : '';
+    const antigos = t.total - t.rastreados;
+    return `<p class="text-[11px]" style="color:var(--sage)">Avisos do Raiz: ${t.total} enviado(s)${rastr}${antigos ? ` · ${antigos} sem registro de entrega (antes de 29/11)` : ''}</p>`;
 }
 
 // v0.24.0 — Atividade por dia de uma pessoa (app + bot + mensagens do app).
@@ -493,7 +530,7 @@ async function edAbrirAtividade(pessoaId, nome) {
                 </tbody>
             </table>
             </div>
-            <p class="text-[11px] mt-2" style="color:var(--sage)">Toque num dia para ver a linha do tempo. Envios do bot = alertas, pedidos e cobranças que o bot mandou; ainda não sabemos se foram lidos.</p>
+            <p class="text-[11px] mt-2" style="color:var(--sage)">Toque num dia para ver a linha do tempo. Envios do bot = alertas, pedidos e cobranças que o bot mandou. Se a pessoa viu, aparece em Bot › mensagens (desde 29/11).</p>
             ` : `<p class="text-xs py-4 text-center" style="color:var(--sage)">Nenhuma atividade no período.</p>`}
             <div id="ed-ad-dia" class="mt-3"></div>
         </div>`;
