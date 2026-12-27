@@ -1,0 +1,114 @@
+// VERSÃO: v1.1.0 (27/12/2026)
+import { carregarUso, esquecer, gravarAjustes, lerAjustes } from '../uso-dados.js';
+import { naSemana, porFuncao, resumo, RESULTADOS, INTERVALO_MIN } from '../sessoes.js';
+import { $, barra, ddmm, diaCurto, esc, espera, falha, hora, plural } from '../ui.js';
+
+const LOTE = 15;
+const f = { semana: 'todas', pessoa: '', empresa: '', resultado: '', mostrar: LOTE };
+let dados = null;
+
+const noPeriodo = () => (f.semana === 'todas' ? dados.sessoes : naSemana(dados.sessoes, dados.semanas[f.semana]));
+const ORIGEM = { app_login: 'Entrou no app', app: 'App', app_ia: 'App, leitura por IA', bot: 'Robô', comunicacao: 'Comunicação' };
+const ESTADO = { aguardando_resposta: 'robô ficou esperando resposta', nao_identificado: 'robô não entendeu', erro: 'deu erro', menu: 'pelo menu', voz: 'por voz', duplicado: 'repetido' };
+const detalheLegivel = (d) => String(d || '').split(' · ').filter(Boolean).map((x) => ESTADO[x] || x).join(', ');
+
+function celula(l, i, chave) {
+  const s = naSemana(l, dados.semanas[i]);
+  if (!s.length) return '<td><span class="vazio" aria-label="sem uso">·</span></td>';
+  const ok = s.filter((x) => x.resultado === 'concluiu').length;
+  const tom = ok === s.length ? 'cheia' : ok ? 'meia' : 'nenhuma';
+  return `<td><button class="cel ${tom}" data-a="celula" data-p="${esc(chave)}" data-s="${i}" aria-label="${esc(l[0].pessoa.nome)}, semana de ${ddmm(dados.semanas[i].inicio)}: ${ok} de ${s.length} concluídas">${ok}/${s.length}</button></td>`;
+}
+
+function matriz() {
+  const m = new Map();
+  for (const s of dados.sessoes) m.set(s.pessoa.chave, [...(m.get(s.pessoa.chave) || []), s]);
+  if (!m.size) return '<p>Ninguém usou nas últimas seis semanas.</p>';
+  const linhas = [...m].sort((a, b) => b[1].length - a[1].length);
+  return `<div class="rola"><table class="matriz"><thead><tr><th scope="col">Pessoa</th>${dados.semanas.map((s) => `<th scope="col">${ddmm(s.inicio)}</th>`).join('')}</tr></thead><tbody>
+    ${linhas.map(([k, l]) => `<tr><th scope="row"><button class="nome" data-a="pessoa" data-p="${esc(k)}" aria-pressed="${f.pessoa === k}">${esc(l[0].pessoa.nome)}</button><small>${esc([...new Set(l.map((s) => s.pessoa.empresa))].join(', '))}</small></th>${dados.semanas.map((_, i) => celula(l, i, k)).join('')}</tr>`).join('')}
+    </tbody></table></div><p class="apoio">Sessões concluídas sobre o total, por semana iniciada na data. Toque para ver o que aconteceu.</p>`;
+}
+
+const sessao = (s) => `<li class="item"><div class="linha"><span class="etiqueta ${RESULTADOS[s.resultado].tom}">${RESULTADOS[s.resultado].nome}</span><h3>${esc(s.pessoa.nome)}</h3></div>
+  <p>${diaCurto(s.inicio)}, ${hora(s.inicio)}, ${plural(s.minutos, 'minuto', 'minutos')}, pelo ${s.canal}. ${esc(s.pessoa.empresa)}.</p>
+  ${s.funcoes.length ? `<ul class="funcoes">${s.funcoes.map((x) => `<li><b>${esc(x.nome)}</b> ${RESULTADOS[x.estado].nome.toLowerCase()}</li>`).join('')}</ul>` : ''}
+  <details><summary>Passo a passo</summary><ol class="tempo">${s.eventos.map((e) => `<li><time>${hora(e.quando)}</time><span>${ORIGEM[e.origem] || esc(e.origem)}${e.origem === 'app_login' ? '' : `: ${esc(e.item)}`}${e.detalhe ? ` <small>${esc(detalheLegivel(e.detalhe))}</small>` : ''}</span></li>`).join('')}</ol></details></li>`;
+
+const opcoes = (l, v, todos) => `<option value="">${todos}</option>${l.map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}`;
+
+function pintar(alvo) {
+  const base = noPeriodo();
+  const r = resumo(base);
+  const n = dados.semanas.length;
+  const nomes = [...new Map(dados.sessoes.map((s) => [s.pessoa.chave, s.pessoa.nome]))].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+  const empresas = [...new Set(dados.sessoes.map((s) => s.pessoa.empresa))].sort((a, b) => a.localeCompare(b, 'pt-BR')).map((e) => [e, e]);
+  const filtradas = base.filter((s) => (!f.pessoa || s.pessoa.chave === f.pessoa) && (!f.empresa || s.pessoa.empresa === f.empresa) && (!f.resultado || s.resultado === f.resultado));
+  const funcoes = porFuncao(filtradas);
+  const usaram = new Set(base.map((s) => s.pessoa.empresa));
+  const semUso = [...new Set(dados.pessoas.filter((p) => p.conta).map((p) => p.empresa))].filter((e) => !usaram.has(e));
+  const fora = dados.pessoas.filter((p) => !p.conta).length;
+  const quando = f.semana === 'todas' ? 'em seis semanas' : f.semana === n - 1 ? 'nesta semana' : f.semana === n - 2 ? 'na semana passada' : `na semana de ${ddmm(dados.semanas[f.semana].inicio)}`;
+  const filtro = f.pessoa || f.empresa || f.resultado;
+  alvo.innerHTML = `<h1>${r.pessoas ? `${plural(r.pessoas, 'pessoa usou', 'pessoas usaram')} ${quando}` : `Ninguém usou ${quando}`}</h1>
+    <p class="abre">${r.sessoes ? `Foram ${plural(r.sessoes, 'sessão', 'sessões')}: ${plural(r.concluidas, 'concluída', 'concluídas')}, ${r.emParte} em parte e ${r.sessoes - r.concluidas - r.emParte} sem concluir.` : 'Nenhuma sessão registrada.'}</p>
+    <div class="fichas" role="group" aria-label="Período">${[['todas', 'Seis semanas'], [n - 1, 'Esta semana'], [n - 2, 'Semana passada'], ...(f.semana < n - 2 ? [[f.semana, `Semana de ${ddmm(dados.semanas[f.semana].inicio)}`]] : [])].map(([k, t]) => `<button data-a="semana" data-s="${k}" aria-pressed="${f.semana === k}">${t}</button>`).join('')}</div>
+    <h2>Quem usou</h2>${matriz()}
+    <div class="duas"><section aria-labelledby="h-ses"><h2 id="h-ses">O que aconteceu</h2>
+      <div class="filtros"><select data-f="pessoa" aria-label="Pessoa">${opcoes(nomes, f.pessoa, 'Pessoas')}</select><select data-f="empresa" aria-label="Empresa">${opcoes(empresas, f.empresa, 'Empresas')}</select><select data-f="resultado" aria-label="Resultado">${opcoes(Object.entries(RESULTADOS).map(([k, x]) => [k, x.nome]), f.resultado, 'Resultados')}</select></div>
+      ${filtro ? `<p class="apoio">${plural(filtradas.length, 'sessão', 'sessões')} com este filtro. <button class="texto" data-a="limpar">Limpar</button></p>` : ''}
+      ${filtradas.length ? `<ul class="lista">${filtradas.slice(0, f.mostrar).map(sessao).join('')}</ul>` : '<p>Nenhuma sessão com este filtro.</p>'}
+      ${filtradas.length > f.mostrar ? `<button data-a="mais">Mostrar mais ${Math.min(LOTE, filtradas.length - f.mostrar)}</button>` : ''}</section>
+    <section aria-labelledby="h-fun"><h2 id="h-fun">O que usou</h2>
+      ${funcoes.length ? `<ul class="barras">${funcoes.slice(0, 12).map((x) => `<li><span>${esc(x.nome)}</span>${barra(x.concluidas, x.sessoes)}<b>${x.concluidas} de ${x.sessoes}</b></li>`).join('')}</ul><p class="apoio">Sessões em que a função foi concluída, sobre as que tentaram.</p>` : '<p>Nenhuma função usada.</p>'}
+      <h2>Empresas sem uso ${quando}</h2>${semUso.length ? `<ul class="simples">${semUso.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : '<p>Todas usaram.</p>'}
+      <h2>Quem entra na conta</h2><p>${plural(fora, 'cadastro ficou', 'cadastros ficaram')} de fora: os seus e os de teste.</p><button data-a="quem">Ajustar</button>
+      <details class="regra"><summary>Como isto é calculado</summary><p>Uma sessão junta tudo o que a pessoa fez no app e no robô com menos de ${INTERVALO_MIN} minutos de intervalo.</p><p><b>Concluiu:</b> todas as funções usadas terminaram. <b>Em parte:</b> uma terminou e outra não. <b>Parou no meio:</b> o robô ficou esperando uma resposta que não veio. Quem só queria olhar a lista de pendências também cai aqui.</p><p>Avisos enviados pelo robô não contam como uso.</p></details></section></div>
+    <p class="apoio rodape">Lido às ${hora(dados.lidoEm)}. <button class="texto" data-a="atualizar">Atualizar</button></p>`;
+}
+
+export async function telaUso(alvo, eu, aindaAqui) {
+  alvo.innerHTML = `<h1>Uso</h1>${espera('Montando as sessões das últimas seis semanas. Leva alguns segundos.')}`;
+  try {
+    dados = await carregarUso(eu);
+    if (aindaAqui()) pintar(alvo);
+  } catch (e) { if (aindaAqui()) alvo.innerHTML = `<h1>Uso</h1>${falha('o uso', e)}`; }
+}
+
+function quemConta() {
+  const d = $('#janela');
+  const l = [...dados.pessoas].sort((a, b) => (b.dias > 0) - (a.dias > 0) || a.empresa.localeCompare(b.empresa, 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR'));
+  d.innerHTML = `<h2 id="j-t">Quem entra na conta</h2><p>Desmarque quem não deve aparecer no uso. Vale só neste aparelho e não muda nada no banco.</p>
+    <form method="dialog"><ul class="marcar">${l.map((p) => `<li><label><input type="checkbox" value="${esc(p.id)}"${p.conta ? ' checked' : ''}><span><b>${esc(p.nome)}</b><small>${esc(p.empresa)}${p.motivo ? `. ${p.motivo}` : ''}${p.dias ? '' : '. Sem uso'}</small></span></label></li>`).join('')}</ul>
+    <div class="pe"><button class="principal" value="ok">Aplicar</button><button value="x">Cancelar</button></div></form>`;
+  d.showModal();
+  d.onclose = () => {
+    if (d.returnValue !== 'ok') return;
+    const a = lerAjustes();
+    for (const c of d.querySelectorAll('input')) {
+      const p = dados.pessoas.find((x) => x.id === c.value);
+      if (c.checked === (p.motivo === null)) delete a[p.id]; else a[p.id] = c.checked;
+    }
+    gravarAjustes(a);
+    esquecer();
+    document.dispatchEvent(new Event('recarregar'));
+  };
+}
+
+export function acaoUso(alvo, el) {
+  const { a, p, s } = el.dataset;
+  const semana = s === 'todas' ? s : Number(s);
+  let foco = false;
+  if (a === 'semana') Object.assign(f, { semana, mostrar: LOTE });
+  else if (a === 'pessoa') { Object.assign(f, { pessoa: f.pessoa === p ? '' : p, mostrar: LOTE }); foco = true; }
+  else if (a === 'celula') { Object.assign(f, { pessoa: p, semana, empresa: '', resultado: '', mostrar: LOTE }); foco = true; }
+  else if (a === 'limpar') Object.assign(f, { semana: 'todas', pessoa: '', empresa: '', resultado: '', mostrar: LOTE });
+  else if (a === 'mais') f.mostrar += LOTE;
+  else if (a === 'quem') { quemConta(); return true; }
+  else if (el.dataset.f) Object.assign(f, { [el.dataset.f]: el.value, mostrar: LOTE });
+  else return false;
+  pintar(alvo);
+  if (foco) $('#h-ses').scrollIntoView();
+  else if (el.dataset.f) $(`[data-f=${el.dataset.f}]`).focus();
+  return true;
+}

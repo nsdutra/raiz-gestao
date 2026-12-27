@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<!-- VERSÃO: v1.1.0 (27/12/2026) -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#fffbf5">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src https://oduwpttbbemypiypjsux.supabase.co; base-uri 'none'; form-action 'self'">
+<title>Raiz Gestão</title>
+<link rel="icon" href="img/simbolo.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/console.css">
+</head>
+<body>
+<main id="login" hidden>
+  <img src="img/simbolo.png" alt="" width="70" height="90">
+  <h1>Raiz Gestão</h1>
+  <p>Entre com o mesmo login do Raiz.</p>
+  <form id="form-login">
+    <label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required>
+    <label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required>
+    <button id="entrar" class="principal">Entrar</button>
+    <p id="recado" role="status"></p>
+  </form>
+</main>
+<div id="console" hidden>
+  <header><img src="img/simbolo.png" alt="" width="36" height="46"><b>Raiz Gestão</b>
+    <nav aria-label="Principal">
+      <button data-a="ir" data-k="hoje"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h4l2-6 4 12 2-6h4"/></svg>Hoje</button>
+      <button data-a="ir" data-k="uso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M12 20V4M19 20V10"/></svg>Uso</button>
+    </nav>
+    <a href="../">Console atual</a><button class="texto" data-a="sair">Sair</button></header>
+  <main id="tela"></main>
+</div>
+<dialog id="janela" aria-labelledby="j-t"></dialog>
+<div id="aviso" role="status" hidden></div>
+<script src="vendor/supabase.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

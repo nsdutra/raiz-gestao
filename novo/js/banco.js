@@ -1,0 +1,44 @@
+// VERSÃO: v1.1.0 (27/12/2026)
+// Única porta para o banco. Nesta fase só há leitura.
+// A chave abaixo é pública por desenho: quem protege os dados são as travas do banco.
+const URL_BANCO = 'https://oduwpttbbemypiypjsux.supabase.co';
+const CHAVE_PUBLICA = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9kdXdwdHRiYmVteXBpeXBqc3V4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUyODEyOTcsImV4cCI6MjEwMDg1NzI5N30.9-cu1CV1wPbo5UH1G2eAsWqsvS54AWNuQZOlifc9a7w';
+
+export const cliente = window.supabase.createClient(URL_BANCO, CHAVE_PUBLICA);
+
+// Lista fechada: função fora daqui não é chamada, mesmo por engano.
+const LEITURAS = new Set([
+  'fn_cockpit_atencao', 'fn_ia_saude_painel', 'fn_empresas_em_limite', 'fn_saude_erros_agrupados',
+  'fn_adocao_pessoas', 'fn_atividade_pessoa_dias', 'fn_atividade_pessoa_dia',
+]);
+
+export async function ler(funcao, parametros = {}) {
+  if (!LEITURAS.has(funcao)) throw new Error(`Função não liberada no console: ${funcao}`);
+  const { data, error } = await cliente.schema('gestao').rpc(funcao, parametros);
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+export async function entrar(email, password) {
+  const { error } = await cliente.auth.signInWithPassword({ email, password });
+  if (error) {
+    if (/invalid login/i.test(error.message)) throw new Error('E-mail ou senha não conferem.');
+    if (/rate limit|too many/i.test(error.message)) throw new Error('Muitas tentativas. Espere alguns minutos.');
+    throw new Error('Não foi possível entrar. Verifique a conexão e tente de novo.');
+  }
+}
+
+// "local": sai só deste navegador. O padrão derrubaria também o app no celular.
+export const sair = () => cliente.auth.signOut({ scope: 'local' });
+
+// Quem decide é o banco (fn_sou_master); a tela só obedece.
+export async function quemSou() {
+  const { data: { session } } = await cliente.auth.getSession();
+  if (!session) return null;
+  const { data: master, error } = await cliente.rpc('fn_sou_master');
+  if (error) throw new Error('Não consegui confirmar seu acesso. Tente de novo.');
+  if (!master) return { liberado: false };
+  const { data: linhas, error: e2 } = await cliente.from('pessoas').select('id, nome').eq('user_id', session.user.id);
+  if (e2) throw new Error('Não consegui ler seu cadastro. Tente de novo.');
+  return { liberado: true, id: session.user.id, cadastros: linhas };
+}
