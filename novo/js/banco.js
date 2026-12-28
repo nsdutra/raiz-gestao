@@ -1,4 +1,4 @@
-// VERSÃO: v1.5.0 (28/12/2026)
+// VERSÃO: v1.6.0 (28/12/2026)
 // Única porta para o banco. Leitura e gravação têm listas fechadas e separadas.
 // A chave abaixo é pública por desenho: quem protege os dados são as travas do banco.
 const URL_BANCO = 'https://oduwpttbbemypiypjsux.supabase.co';
@@ -22,7 +22,7 @@ export async function ler(funcao, parametros = {}) {
 // Função de gravação e o esquema onde ela vive. Todas conferem o master e registram quem fez.
 const GRAVACOES = {
   fn_gestao_licenca_ajustar: 'public', fn_apagar_empresa_completa: 'public', fn_empresa_teste_definir: 'gestao',
-  fn_massa_matriz_definir: 'gestao', fn_empresa_criar: 'gestao',
+  fn_massa_matriz_definir: 'gestao', fn_empresa_criar: 'gestao', fn_empresa_copiar: 'gestao',
 };
 
 export async function gravar(funcao, parametros) {
@@ -38,6 +38,16 @@ export async function apagarArquivos(cliente_id) {
   const erro = error?.message || data?.erro || (data?.falhas?.length ? data.falhas.join('; ') : '');
   if (erro) throw new Error(erro);
   return data;
+}
+
+// Arquivos da empresa copiada: cada um vai para a pasta da empresa nova. Devolve quantos falharam.
+export async function copiarArquivos(lista) {
+  let falhas = 0;
+  for (const x of lista) {
+    const { error } = await cliente.storage.from(x.bucket).copy(x.de, x.para);
+    if (error) falhas += 1;
+  }
+  return falhas;
 }
 
 export async function entrar(email, password) {

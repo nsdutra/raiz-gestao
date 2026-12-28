@@ -1,5 +1,5 @@
-// VERSÃO: v1.2.0 (28/12/2026)
-import { apagarArquivos, gravar, ler } from '../banco.js';
+// VERSÃO: v1.3.0 (28/12/2026)
+import { apagarArquivos, copiarArquivos, gravar, ler } from '../banco.js';
 import { FILTROS, PLANOS, RAMOS, RAMOS_PLANO, novaEmpresa, passa, planejar, situacao } from '../empresas.js';
 import { diaLocal } from '../sessoes.js';
 import { $, avisar, ddmm, esc, espera, falha, plural } from '../ui.js';
@@ -110,16 +110,18 @@ function abrir(e) {
 function criar(alvo) {
   const op = (o, s) => Object.entries(o).map(([k, n]) => `<option value="${k}"${k === s ? ' selected' : ''}>${n}</option>`).join('');
   const d = janela(`<h2 id="j-t">Nova empresa</h2><form id="f-nova" autocomplete="off">
+    <label class="campo" for="n-base">Começar com</label><select id="n-base"><option value="">Empresa em branco</option>${lista.filter((e) => e.massa).map((e) => `<option value="${esc(e.id)}">Massa de ${RAMOS[e.massa]} (${esc(e.nome)})</option>`).join('')}</select>
     <label class="campo" for="n-nome">Nome da empresa</label><input id="n-nome" maxlength="120" required>
     <label class="campo" for="n-resp">Responsável</label><input id="n-resp" maxlength="120" required>
-    <label class="campo" for="n-fone">WhatsApp (opcional)</label><input id="n-fone" type="tel" maxlength="20">
+    <div class="so-nova"><label class="campo" for="n-fone">WhatsApp (opcional)</label><input id="n-fone" type="tel" maxlength="20">
     <label class="campo" for="n-email">E-mail (opcional)</label><input id="n-email" type="email" maxlength="120">
     <fieldset class="ramos"><legend>Ramos</legend>${Object.entries(RAMOS_PLANO).map(([k, n]) => `<label><input type="checkbox" name="ramo" value="${k}">${n}</label>`).join('')}</fieldset>
-    <label class="campo" for="n-plano">Plano</label><select id="n-plano">${op(PLANOS, 'patrimonio')}</select>
+    <label class="campo" for="n-plano">Plano</label><select id="n-plano">${op(PLANOS, 'patrimonio')}</select></div>
     <label class="campo" for="n-dias">Validade</label><select id="n-dias"><option value="30">30 dias</option><option value="90">90 dias</option><option value="365" selected>1 ano</option><option value="">Sem validade</option></select>
-    <label class="opcao"><input type="checkbox" id="n-teste">Empresa de teste</label>
+    <label class="opcao so-nova"><input type="checkbox" id="n-teste">Empresa de teste</label>
     <p id="erro-nova" role="alert"></p>
     <div class="pe"><button class="principal" id="b-criar">Criar</button><button type="button" id="b-desiste">Cancelar</button></div></form>`);
+  $('#n-base', d).addEventListener('change', (ev) => $('#f-nova', d).classList.toggle('copia', !!ev.target.value));
   $('#b-desiste', d).addEventListener('click', () => d.close());
   $('#f-nova', d).addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -128,15 +130,21 @@ function criar(alvo) {
     const v = (id) => $(id, d).value;
     try {
       const p = novaEmpresa({
-        nome: v('#n-nome'), responsavel: v('#n-resp'), whatsapp: v('#n-fone'), email: v('#n-email'), plano: v('#n-plano'), dias: v('#n-dias'),
+        matriz: v('#n-base'), nome: v('#n-nome'), responsavel: v('#n-resp'), whatsapp: v('#n-fone'), email: v('#n-email'), plano: v('#n-plano'), dias: v('#n-dias'),
         ramos: [...d.querySelectorAll('[name=ramo]:checked')].map((x) => x.value), teste: $('#n-teste', d).checked,
       }, lista, hoje);
       b.disabled = true;
       $('#erro-nova', d).textContent = '';
-      await gravar('fn_empresa_criar', p);
+      const r = await gravar(p.p_matriz ? 'fn_empresa_copiar' : 'fn_empresa_criar', p);
+      let nota = `${p.p_nome} criada.`;
+      if (p.p_matriz) {
+        b.textContent = 'Copiando arquivos';
+        const falhas = await copiarArquivos(r.arquivos);
+        nota = `${p.p_nome} criada: ${plural(r.resumo.ativos, 'ativo', 'ativos')}, ${plural(r.resumo.contratos, 'contrato', 'contratos')}.${falhas ? ` ${plural(falhas, 'arquivo não foi copiado', 'arquivos não foram copiados')}.` : ''}`;
+      }
       d.close();
       filtro = 'todas';
-      avisar(`${p.p_nome} criada.`);
+      avisar(nota);
     } catch (x) { $('#erro-nova', d).textContent = x.message; b.disabled = false; return; }
     try { await buscar(); pintar(alvo); } catch { avisar('Empresa criada. Atualize para ver a lista.'); }
   });

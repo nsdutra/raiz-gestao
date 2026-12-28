@@ -1,4 +1,4 @@
-/* VERSÃO: v1.4.0 (28/12/2026) */
+/* VERSÃO: v1.5.0 (28/12/2026) */
 /* Identidade Café e cobre. Feita para ler no sol: fundo claro, texto quase preto,
    etiquetas cheias. Dourado não entra aqui, é exclusivo da Raiz IA. */
 :root {
@@ -108,6 +108,7 @@ dialog h2 { margin-top: 0; }
 .ramos { display: grid; grid-template-columns: 1fr 1fr; border: 0; padding: 0; margin: 14px 0 0; }
 .ramos legend { font-weight: 600; padding: 0; }
 .ramos label, .opcao { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+form.copia .so-nova { display: none; }
 #erro-nova { color: var(--vermelho); font-weight: 600; }
 .marcar label { display: flex; gap: 12px; align-items: center; min-height: 54px; border-bottom: 1px solid var(--linha); } .marcar small { display: block; line-height: 1.3; }
 .pe { position: sticky; bottom: -22px; background: var(--fundo); display: flex; gap: 10px; padding: 14px 0 22px; }

@@ -156,3 +156,8 @@ test('empresa nova: valida e monta os parâmetros', () => {
   assert.throws(() => E.novaEmpresa({ ...f, whatsapp: '9999' }, [], '2026-12-28'), /WhatsApp/);
   assert.throws(() => E.novaEmpresa(f, [{ nome: 'casa lima' }], '2026-12-28'), /Já existe/);
 });
+
+test('empresa copiada da matriz não pede ramo nem plano', () => {
+  const p = E.novaEmpresa({ matriz: 'm1', nome: 'Demo', responsavel: 'Ana', dias: '', ramos: [], whatsapp: '', email: '' }, [], '2026-12-28');
+  assert.deepEqual(p, { p_matriz: 'm1', p_nome: 'Demo', p_responsavel: 'Ana', p_expira: null });
+});

@@ -1,4 +1,4 @@
-// VERSÃO: v1.2.0 (28/12/2026)
+// VERSÃO: v1.3.0 (28/12/2026)
 // Regras de Empresas. Módulo puro, com testes.
 import { somaDias } from './sessoes.js';
 
@@ -16,11 +16,13 @@ export function novaEmpresa(f, existentes, hoje) {
   if (!nome) throw new Error('Informe o nome da empresa.');
   if (existentes.some((e) => e.nome.trim().toLowerCase() === nome.toLowerCase())) throw new Error('Já existe uma empresa com esse nome.');
   if (!f.responsavel.trim()) throw new Error('Informe o responsável.');
+  const expira = f.dias ? somaDias(hoje, Number(f.dias)) : null;
+  if (f.matriz) return { p_matriz: f.matriz, p_nome: nome, p_responsavel: f.responsavel.trim(), p_expira: expira };
   if (!f.ramos.length) throw new Error('Escolha pelo menos um ramo.');
   const fone = f.whatsapp.trim();
   if (fone && fone.replace(/\D/g, '').length < 10) throw new Error('WhatsApp incompleto. Use DDD e número.');
   return {
-    p_nome: nome, p_responsavel: f.responsavel.trim(), p_plano: f.plano, p_expira: f.dias ? somaDias(hoje, Number(f.dias)) : null,
+    p_nome: nome, p_responsavel: f.responsavel.trim(), p_plano: f.plano, p_expira: expira,
     p_ramos: f.ramos, p_whatsapp: fone || null, p_email: f.email.trim() || null, p_teste: f.teste,
   };
 }
