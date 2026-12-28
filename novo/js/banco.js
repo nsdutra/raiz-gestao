@@ -1,4 +1,4 @@
-// VERSÃO: v1.1.0 (27/12/2026)
+// VERSÃO: v1.2.0 (27/12/2026)
 // Única porta para o banco. Nesta fase só há leitura.
 // A chave abaixo é pública por desenho: quem protege os dados são as travas do banco.
 const URL_BANCO = 'https://oduwpttbbemypiypjsux.supabase.co';
@@ -9,7 +9,7 @@ export const cliente = window.supabase.createClient(URL_BANCO, CHAVE_PUBLICA);
 // Lista fechada: função fora daqui não é chamada, mesmo por engano.
 const LEITURAS = new Set([
   'fn_cockpit_atencao', 'fn_ia_saude_painel', 'fn_empresas_em_limite', 'fn_saude_erros_agrupados',
-  'fn_adocao_pessoas', 'fn_atividade_pessoa_dias', 'fn_atividade_pessoa_dia',
+  'fn_adocao_pessoas', 'fn_atividade_detalhe',
 ]);
 
 export async function ler(funcao, parametros = {}) {

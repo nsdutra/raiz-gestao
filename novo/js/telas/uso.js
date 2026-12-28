@@ -1,6 +1,7 @@
-// VERSÃO: v1.1.0 (27/12/2026)
+// VERSÃO: v1.2.0 (27/12/2026)
 import { carregarUso, esquecer, gravarAjustes, lerAjustes } from '../uso-dados.js';
 import { naSemana, porFuncao, resumo, RESULTADOS, INTERVALO_MIN } from '../sessoes.js';
+import { conversa, ondeParou } from '../conversa.js';
 import { $, barra, ddmm, diaCurto, esc, espera, falha, hora, plural } from '../ui.js';
 
 const LOTE = 15;
@@ -8,10 +9,6 @@ const f = { semana: 'todas', pessoa: '', empresa: '', resultado: '', mostrar: LO
 let dados = null;
 
 const noPeriodo = () => (f.semana === 'todas' ? dados.sessoes : naSemana(dados.sessoes, dados.semanas[f.semana]));
-const ORIGEM = { app_login: 'Entrou no app', app: 'App', app_ia: 'App, leitura por IA', bot: 'Robô', comunicacao: 'Comunicação' };
-const ESTADO = { aguardando_resposta: 'robô ficou esperando resposta', nao_identificado: 'robô não entendeu', erro: 'deu erro', menu: 'pelo menu', voz: 'por voz', duplicado: 'repetido' };
-const detalheLegivel = (d) => String(d || '').split(' · ').filter(Boolean).map((x) => ESTADO[x] || x).join(', ');
-
 function celula(l, i, chave) {
   const s = naSemana(l, dados.semanas[i]);
   if (!s.length) return '<td><span class="vazio" aria-label="sem uso">·</span></td>';
@@ -30,10 +27,19 @@ function matriz() {
     </tbody></table></div><p class="apoio">Sessões concluídas sobre o total, por semana iniciada na data. Toque para ver o que aconteceu.</p>`;
 }
 
-const sessao = (s) => `<li class="item"><div class="linha"><span class="etiqueta ${RESULTADOS[s.resultado].tom}">${RESULTADOS[s.resultado].nome}</span><h3>${esc(s.pessoa.nome)}</h3></div>
-  <p>${diaCurto(s.inicio)}, ${hora(s.inicio)}, ${plural(s.minutos, 'minuto', 'minutos')}, pelo ${s.canal}. ${esc(s.pessoa.empresa)}.</p>
+const passo = (x) => `<li class="${x.quem === 'App' ? 'app' : 'robo'}"><time>${hora(x.quando)}</time><div>${x.pessoa ? `<p class="fala pessoa">${esc(x.pessoa)}</p>` : ''}
+  <p class="fala"><b>${x.quem}</b> ${esc(x.texto)}${x.vezes > 1 ? ` <small>${x.vezes} vezes</small>` : ''}</p>
+  ${x.opcoes.length ? `<ul class="opcoes">${x.opcoes.slice(0, 6).map((o) => `<li>${esc(o)}</li>`).join('')}${x.opcoes.length > 6 ? `<li>mais ${x.opcoes.length - 6}</li>` : ''}</ul>` : ''}</div></li>`;
+
+function sessao(s) {
+  const onde = s.resultado === 'concluiu' ? null : ondeParou(s.eventos);
+  const passos = conversa(s.eventos);
+  return `<li class="item"><div class="linha"><span class="etiqueta ${RESULTADOS[s.resultado].tom}">${RESULTADOS[s.resultado].nome}</span><h3>${esc(s.pessoa.nome)}</h3></div>
+  <p>${diaCurto(s.inicio)}, ${hora(s.inicio)}, ${s.minutos} min, ${s.canal}. ${esc(s.pessoa.empresa)}</p>
   ${s.funcoes.length ? `<ul class="funcoes">${s.funcoes.map((x) => `<li><b>${esc(x.nome)}</b> ${RESULTADOS[x.estado].nome.toLowerCase()}</li>`).join('')}</ul>` : ''}
-  <details><summary>Passo a passo</summary><ol class="tempo">${s.eventos.map((e) => `<li><time>${hora(e.quando)}</time><span>${ORIGEM[e.origem] || esc(e.origem)}${e.origem === 'app_login' ? '' : `: ${esc(e.item)}`}${e.detalhe ? ` <small>${esc(detalheLegivel(e.detalhe))}</small>` : ''}</span></li>`).join('')}</ol></details></li>`;
+  ${onde ? `<p class="onde"><b>Parou aqui:</b> “${esc(onde)}”${s.ultima ? ' Não voltou desde então.' : ''}</p>` : ''}
+  ${passos.length ? `<details><summary>Ver a conversa</summary><ol class="tempo">${passos.map(passo).join('')}</ol></details>` : ''}</li>`;
+}
 
 const opcoes = (l, v, todos) => `<option value="">${todos}</option>${l.map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}`;
 
@@ -63,7 +69,7 @@ function pintar(alvo) {
       ${funcoes.length ? `<ul class="barras">${funcoes.slice(0, 12).map((x) => `<li><span>${esc(x.nome)}</span>${barra(x.concluidas, x.sessoes)}<b>${x.concluidas} de ${x.sessoes}</b></li>`).join('')}</ul><p class="apoio">Sessões em que a função foi concluída, sobre as que tentaram.</p>` : '<p>Nenhuma função usada.</p>'}
       <h2>Empresas sem uso ${quando}</h2>${semUso.length ? `<ul class="simples">${semUso.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : '<p>Todas usaram.</p>'}
       <h2>Quem entra na conta</h2><p>${plural(fora, 'cadastro ficou', 'cadastros ficaram')} de fora: os seus e os de teste.</p><button data-a="quem">Ajustar</button>
-      <details class="regra"><summary>Como isto é calculado</summary><p>Uma sessão junta tudo o que a pessoa fez no app e no robô com menos de ${INTERVALO_MIN} minutos de intervalo.</p><p><b>Concluiu:</b> todas as funções usadas terminaram. <b>Em parte:</b> uma terminou e outra não. <b>Parou no meio:</b> o robô ficou esperando uma resposta que não veio. Quem só queria olhar a lista de pendências também cai aqui.</p><p>Avisos enviados pelo robô não contam como uso.</p></details></section></div>
+      <details class="regra"><summary>Como isto é calculado</summary><p>Uma sessão junta tudo o que a pessoa fez no app e no robô com menos de ${INTERVALO_MIN} minutos de intervalo.</p><p><b>Concluiu:</b> todas as funções usadas terminaram. <b>Em parte:</b> uma terminou e outra não. <b>Parou no meio:</b> o robô ficou esperando uma resposta que não veio.</p><p>Avisos enviados pelo robô não contam como uso.</p><p>O banco guarda o que o robô perguntou, mas quase nunca o que a pessoa digitou. Conteúdo de saúde não aparece.</p></details></section></div>
     <p class="apoio rodape">Lido às ${hora(dados.lidoEm)}. <button class="texto" data-a="atualizar">Atualizar</button></p>`;
 }
 

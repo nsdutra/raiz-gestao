@@ -1,4 +1,4 @@
-// VERSÃO: v1.1.0 (27/12/2026)
+// VERSÃO: v1.2.0 (27/12/2026)
 // Regras de uso: transforma eventos soltos em sessões com resultado.
 // Módulo puro (sem tela e sem banco), coberto por testes em /novo/testes.
 
@@ -19,7 +19,7 @@ const GENERICO = new Set(['mensagem', 'mensagem de voz']);
 // Registros que o sistema grava sozinho, ou que não são uma tarefa da pessoa.
 const NAO_E_TAREFA = new Set([
   'comercial.aviso_cadastro', 'bot.abrir_whatsapp', 'contratacao.whatsapp_aberto',
-  'documentos.resumo', 'novidades.raiz', 'feedback.registrar', 'Pesquisa de satisfação',
+  'documentos.resumo', 'novidades.raiz', 'Novidades do Raiz', 'feedback.registrar', 'Pesquisa de satisfação',
 ]);
 
 export const diaLocal = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: FUSO }).format(new Date(d));
@@ -44,11 +44,14 @@ export function semanas(hoje, n) {
   });
 }
 
+// Aqui o robô já entregou o que a pessoa pediu e só ofereceu o próximo passo.
+const JA_ENTREGOU = /^(agenda_navegar|pos_|nps_|novidade_pos|cobrar_pos)/;
+
 function estadoDoEvento(ev) {
   const partes = String(ev.detalhe || '').split(' · ');
   if (partes.includes('erro')) return 'erro';
   if (partes.includes('nao_identificado')) return 'nao_entendeu';
-  if (partes.includes('aguardando_resposta')) return 'parou';
+  if (partes.includes('aguardando_resposta')) return JA_ENTREGOU.test(ev.etapa || '') ? 'concluiu' : 'parou';
   return 'concluiu';
 }
 

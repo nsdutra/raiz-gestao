@@ -73,3 +73,36 @@ test('atenção agrupa, ordena e avisa IA sem limite', () => {
 test('sinal desconhecido aparece em vez de sumir', () => {
   assert.equal(montarAtencao({ sinais: [{ tipo: 'novo', tone: 'red', titulo: 'A', subtitulo: 'x' }] })[0].nivel, 'agora');
 });
+
+const { conversa, lerRobo, ondeParou } = await import('../js/conversa.js');
+const rb = (hora, item, detalhe, x = {}) => ({ ...ev(hora, 'bot', item, detalhe), ...x });
+const W = 'menu · aguardando_resposta';
+test('mensagem do robô vira pergunta e opções curtas', () => {
+  assert.deepEqual(lerRobo('📅 *Agenda* — o que você quer ver?\n\n1️⃣ Hoje — O que vence\n2️⃣ Este mês\n\nResponda com o número da opção.'),
+    { fala: ['Agenda — o que você quer ver?'], opcoes: ['Hoje', 'Este mês'] });
+  assert.deepEqual(lerRobo('E agora?\nalertas️⃣ Ver todos\nmenu️⃣ Mais').opcoes, ['Ver todos', 'Mais']);
+});
+test('registro interno some e repetição seguida é somada', () => {
+  const l = conversa([rb('10:00', 'mensagem', 'menu', { etapa: 'empresa_fixada' }), ev('10:01', 'app_login', 'login'), ev('10:01', 'app_login', 'login'), ev('10:09', 'app_login', 'login')]);
+  assert.equal(l.length, 1);
+  assert.equal(l[0].vezes, 2);
+});
+test('diz em que pergunta a pessoa parou, só se foi o fim', () => {
+  const p = rb('10:00', 'Acesso', W, { robo: '🎙️ Entendi: *Recuperar acesso*. Confirma?\n1️⃣ Sim' });
+  assert.equal(ondeParou([p]), 'Entendi: Recuperar acesso. Confirma?');
+  assert.equal(ondeParou([p, rb('10:01', 'Acesso', 'menu', { dados: { ferramenta: 'x' } })]), null);
+});
+test('saúde não mostra conteúdo', () => {
+  const [x] = conversa([rb('10:00', 'Saúde', W, { dados: { oculto: true } })]);
+  assert.equal(x.texto, 'Saúde: conteúdo de saúde, não exibido');
+});
+test('app mostra em quê a pessoa mexeu', () => {
+  const [x] = conversa([{ ...ev('10:00', 'app', 'Dar baixa'), dados: { competencia: '11/2026', valor: 1500 } }]);
+  assert.equal(x.texto, 'Dar baixa: 11/2026, R$ 1.500,00');
+});
+test('quem só leu a agenda recebeu o que pediu', () => {
+  const s = um(rb('10:00', 'Pendências', W, { etapa: 'agenda_navegar', robo: '📅 *Hoje, qua 11/03*' }));
+  assert.equal(s.resultado, 'concluiu');
+  assert.equal(ondeParou(s.eventos), null);
+  assert.equal(conversa(s.eventos)[0].texto, 'Mostrou a agenda: Hoje, qua 11/03');
+});
