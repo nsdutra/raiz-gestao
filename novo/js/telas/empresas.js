@@ -1,6 +1,6 @@
-// VERSÃO: v1.0.0 (27/12/2026)
+// VERSÃO: v1.1.0 (27/12/2026)
 import { apagarArquivos, gravar, ler } from '../banco.js';
-import { FILTROS, passa, planejar, situacao } from '../empresas.js';
+import { FILTROS, RAMOS, passa, planejar, situacao } from '../empresas.js';
 import { diaLocal } from '../sessoes.js';
 import { $, avisar, ddmm, esc, espera, falha, plural } from '../ui.js';
 
@@ -16,7 +16,7 @@ const ACOES = { prorrogar: 'Prorrogar', suspender: 'Suspender', reativar: 'Reati
 const linha = (e) => {
   const s = situacao(e, hoje);
   return `<li class="empresa"><label class="marca"><input type="checkbox" data-f="marca" value="${esc(e.id)}" aria-label="Selecionar ${esc(e.nome)}"${marcadas.has(e.id) ? ' checked' : ''}></label>
-    <button class="nome" data-a="abrir" data-p="${esc(e.id)}">${esc(e.nome)}<small>${e.teste ? 'Teste. ' : ''}${e.licenca ? `${esc(e.licenca.plano)}, ${data(e.licenca.expira)}. ` : ''}${e.ultimo_uso ? `Uso em ${ddmm(e.ultimo_uso)}` : 'Nunca usou'}</small></button>
+    <button class="nome" data-a="abrir" data-p="${esc(e.id)}">${esc(e.nome)}<small>${e.massa ? `Matriz de massa: ${RAMOS[e.massa]}. ` : e.teste ? 'Teste. ' : ''}${e.licenca ? `${esc(e.licenca.plano)}, ${data(e.licenca.expira)}. ` : ''}${e.ultimo_uso ? `Uso em ${ddmm(e.ultimo_uso)}` : 'Nunca usou'}</small></button>
     <span class="etiqueta ${s.tom}">${s.nome}</span></li>`;
 };
 
@@ -94,15 +94,32 @@ function confirmarLote(acao, empresas, alvo) {
 
 function abrir(e) {
   const s = situacao(e, hoje);
-  janela(`<h2 id="j-t">${esc(e.nome)}</h2><p><span class="etiqueta ${s.tom}">${s.nome}</span> ${e.teste ? 'Empresa de teste' : ''}</p>
+  janela(`<h2 id="j-t">${esc(e.nome)}</h2><p><span class="etiqueta ${s.tom}">${s.nome}</span> ${e.massa ? `Matriz de massa: ${RAMOS[e.massa]}` : e.teste ? 'Empresa de teste' : ''}</p>
     <ul class="simples"><li>Plano: ${esc(e.licenca?.plano || 'nenhum')}, ${data(e.licenca?.expira)}</li><li>Ramos: ${esc(e.ramos.join(', ') || 'nenhum')}</li>
     <li>${plural(e.ativos, 'ativo', 'ativos')}, ${plural(e.contratos, 'contrato', 'contratos')}, ${plural(e.pessoas, 'pessoa', 'pessoas')}</li><li>${e.ultimo_uso ? `Último uso em ${data(e.ultimo_uso)}` : 'Ninguém usou ainda'}</li><li>Cliente desde ${data(e.desde)}</li></ul>
     <div class="fichas"><button data-a="uma" data-k2="prorrogar" data-p="${esc(e.id)}">Prorrogar</button>
     ${e.licenca?.status === 'ativo' ? (e.matriz ? '' : `<button data-a="uma" data-k2="suspender" data-p="${esc(e.id)}">Suspender</button>`) : `<button data-a="uma" data-k2="reativar" data-p="${esc(e.id)}">Reativar</button>`}
-    ${e.matriz ? '' : `<button data-a="uma" data-k2="${e.teste ? 'cliente' : 'teste'}" data-p="${esc(e.id)}">${e.teste ? 'Marcar como cliente' : 'Marcar como teste'}</button>`}
-    ${e.teste && !e.matriz ? `<button class="perigo" data-a="excluir" data-p="${esc(e.id)}">Excluir</button>` : ''}</div>
-    ${e.teste ? '' : '<p class="apoio">Só empresa de teste pode ser excluída.</p>'}
+    ${e.matriz || e.massa ? '' : `<button data-a="uma" data-k2="${e.teste ? 'cliente' : 'teste'}" data-p="${esc(e.id)}">${e.teste ? 'Marcar como cliente' : 'Marcar como teste'}</button>`}
+    ${e.teste && !e.matriz ? `<button data-a="massa" data-p="${esc(e.id)}">Matriz de massa</button>` : ''}
+    ${e.teste && !e.matriz && !e.massa ? `<button class="perigo" data-a="excluir" data-p="${esc(e.id)}">Excluir</button>` : ''}</div>
+    ${e.massa ? '<p class="apoio">Matriz de massa não pode ser excluída.</p>' : e.teste ? '' : '<p class="apoio">Só empresa de teste pode ser excluída.</p>'}
     <form method="dialog" class="pe"><button>Fechar</button></form>`);
+}
+
+function definirMassa(e, alvo) {
+  const dona = (r) => lista.find((x) => x.massa === r && x.id !== e.id);
+  janela(`<h2 id="j-t">Matriz de massa</h2><p>${esc(e.nome)}</p><form method="dialog"><label class="campo" for="ramo">Ramo</label>
+    <select id="ramo"><option value="">Nenhum</option>${Object.entries(RAMOS).map(([k, n]) => `<option value="${k}"${e.massa === k ? ' selected' : ''}${dona(k) ? ' disabled' : ''}>${n}${dona(k) ? ` (${esc(dona(k).nome)})` : ''}</option>`).join('')}</select>
+    <div class="pe"><button class="principal" value="ok">Salvar</button><button value="x">Cancelar</button></div></form>`, async (v, dd) => {
+    const ramo = $('#ramo', dd).value || null;
+    if (v !== 'ok' || ramo === (e.massa || null)) return;
+    try {
+      await gravar('fn_massa_matriz_definir', { p_cliente_id: e.id, p_ramo: ramo });
+      await buscar();
+      pintar(alvo);
+      avisar(ramo ? `Matriz de ${RAMOS[ramo]} definida.` : 'Deixou de ser matriz.');
+    } catch (x) { avisar(x.message); }
+  });
 }
 
 async function excluir(e, alvo) {
@@ -141,11 +158,11 @@ export function acaoEmpresas(alvo, el) {
     pintar(alvo);
   } else if (a === 'lote') confirmarLote(p, lista.filter((x) => marcadas.has(x.id)), alvo);
   else if (a === 'abrir') abrir(e);
-  else if (a === 'uma' || a === 'excluir') {
+  else if (a === 'uma' || a === 'excluir' || a === 'massa') {
     const d = $('#janela');
     d.onclose = null;
     d.close();
-    if (a === 'uma') confirmarLote(el.dataset.k2, [e], alvo); else excluir(e, alvo);
+    if (a === 'uma') confirmarLote(el.dataset.k2, [e], alvo); else if (a === 'massa') definirMassa(e, alvo); else excluir(e, alvo);
   } else if (a === 'desfazer') {
     const l = desfazer;
     executar(l, 'Desfeito no console', alvo).then(() => { desfazer = null; pintar(alvo); });

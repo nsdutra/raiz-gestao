@@ -140,3 +140,7 @@ test('empresas: situação, filtro e plano de cada ação', () => {
   assert.equal(E.planejar('prorrogar', [e(null)], H)[0].pula, 'não tem validade');
   assert.equal(E.planejar('suspender', [e(null, 'ativo', { matriz: true })], H)[0].pula, 'é a sua matriz');
 });
+
+test('matriz de massa não vira cliente', () => {
+  assert.equal(E.planejar('cliente', [{ id: 'a', teste: true, massa: 'agro' }], '2026-12-27')[0].pula, 'é matriz de massa');
+});

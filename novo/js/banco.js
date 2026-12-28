@@ -1,4 +1,4 @@
-// VERSÃO: v1.3.0 (27/12/2026)
+// VERSÃO: v1.4.0 (27/12/2026)
 // Única porta para o banco. Leitura e gravação têm listas fechadas e separadas.
 // A chave abaixo é pública por desenho: quem protege os dados são as travas do banco.
 const URL_BANCO = 'https://oduwpttbbemypiypjsux.supabase.co';
@@ -22,6 +22,7 @@ export async function ler(funcao, parametros = {}) {
 // Função de gravação e o esquema onde ela vive. Todas conferem o master e registram quem fez.
 const GRAVACOES = {
   fn_gestao_licenca_ajustar: 'public', fn_apagar_empresa_completa: 'public', fn_empresa_teste_definir: 'gestao',
+  fn_massa_matriz_definir: 'gestao',
 };
 
 export async function gravar(funcao, parametros) {

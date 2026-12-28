@@ -1,8 +1,11 @@
-// VERSÃO: v1.0.0 (27/12/2026)
+// VERSÃO: v1.1.0 (27/12/2026)
 // Regras de Empresas. Módulo puro, com testes.
 import { somaDias } from './sessoes.js';
 
 export const FILTROS = { todas: 'Todas', vencidas: 'Vencidas', vencendo: 'A vencer', sem_uso: 'Sem uso', teste: 'Teste' };
+
+// Matriz de massa: a empresa de teste de onde saem as cópias de cada ramo.
+export const RAMOS = { imoveis: 'Imóveis', familia: 'Família', agro: 'Agro', pecuaria: 'Pecuária', investimentos: 'Investimentos', obras: 'Obras' };
 
 export function situacao(e, hoje) {
   if (!e.licenca) return { nome: 'Sem licença', tom: 'neutro' };
@@ -29,6 +32,7 @@ export function planejar(acao, empresas, hoje, dias = 30) {
     const pula = (porque) => ({ e, pula: porque });
     if (acao === 'teste' || acao === 'cliente') {
       const alvo = acao === 'teste';
+      if (!alvo && e.massa) return pula('é matriz de massa');
       return e.teste === alvo ? pula(alvo ? 'já é teste' : 'já é cliente') : { e, teste: alvo };
     }
     if (!l) return pula('sem licença');
