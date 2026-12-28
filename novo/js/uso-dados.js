@@ -1,7 +1,8 @@
-// VERSÃO: v1.2.0 (27/12/2026)
+// VERSÃO: v1.3.0 (28/12/2026)
 // Busca o uso no banco e entrega sessões prontas. Guarda em memória até atualizar.
 import { ler } from './banco.js';
 import { montarSessoes, semanas, diaLocal } from './sessoes.js';
+import { maisAbertas } from './navegacao.js';
 import { chaveDe, contaPessoa, meusCadastros, motivoFora } from './pessoas.js';
 
 export const N_SEMANAS = 6;
@@ -15,11 +16,22 @@ export function gravarAjustes(a) {
 }
 
 let guardado = null;
-export const esquecer = () => { guardado = null; };
+const navegacao = new Map();
+export const esquecer = () => { guardado = null; navegacao.clear(); };
 
 export function carregarUso(eu) {
   guardado ??= buscar(eu).catch((e) => { guardado = null; throw e; });
   return guardado;
+}
+
+// Telas e explicações abertas no app. Contagem do banco: inclui todo mundo, sem a lista de quem entra na conta.
+export function carregarNavegacao(inicio, fim) {
+  const k = `${inicio}/${fim}`;
+  if (!navegacao.has(k)) {
+    const pedir = (p_categoria) => ler('fn_funcoes_mais_usadas_app', { p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: null, p_pessoa_id: null, p_categoria }).then(maisAbertas);
+    navegacao.set(k, Promise.all([pedir('navegacao'), pedir('ajuda')]).catch((e) => { navegacao.delete(k); throw e; }));
+  }
+  return navegacao.get(k);
 }
 
 async function buscar(eu) {

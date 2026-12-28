@@ -1,5 +1,5 @@
-// VERSÃO: v1.3.0 (27/12/2026)
-import { carregarUso, esquecer, gravarAjustes, lerAjustes } from '../uso-dados.js';
+// VERSÃO: v1.4.0 (28/12/2026)
+import { carregarNavegacao, carregarUso, esquecer, gravarAjustes, lerAjustes } from '../uso-dados.js';
 import { naSemana, porFuncao, resumo, RESULTADOS, INTERVALO_MIN, resolveu } from '../sessoes.js';
 import { conversa, ondeParou } from '../conversa.js';
 import { montarOportunidades, PASSOS_BONS, TIPOS } from '../oportunidades.js';
@@ -69,6 +69,7 @@ function pintar(alvo) {
     <p class="abre">${r.sessoes ? `Foram ${plural(r.sessoes, 'sessão', 'sessões')}: ${plural(r.concluidas, 'concluída', 'concluídas')}, ${r.emParte} em parte e ${r.sessoes - r.concluidas - r.emParte} sem concluir.` : 'Nenhuma sessão registrada.'}</p>
     <div class="fichas" role="group" aria-label="Período">${[['todas', 'Seis semanas'], [n - 1, 'Esta semana'], [n - 2, 'Semana passada'], ...(f.semana < n - 2 ? [[f.semana, `Semana de ${ddmm(dados.semanas[f.semana].inicio)}`]] : [])].map(([k, t]) => `<button data-a="semana" data-s="${k}" aria-pressed="${f.semana === k}">${t}</button>`).join('')}</div>
     <h2>Quem usou</h2>${matriz()}
+    <h2>Por onde navegam no app</h2><div id="navegacao">${espera('Lendo as telas abertas.')}</div>
     <h2 id="h-op">Oportunidades</h2>${oportunidades.length ? `<div class="assuntos">${oportunidades.map(oportunidade).join('')}</div>` : '<p>Tudo se resolveu em poucos passos.</p>'}
     <div class="duas"><section aria-labelledby="h-ses"><h2 id="h-ses">O que aconteceu</h2>
       <div class="filtros"><select data-f="pessoa" aria-label="Pessoa">${opcoes(nomes, f.pessoa, 'Pessoas')}</select><select data-f="empresa" aria-label="Empresa">${opcoes(empresas, f.empresa, 'Empresas')}</select><select data-f="resultado" aria-label="Resultado">${opcoes(Object.entries(RESULTADOS).map(([k, x]) => [k, x.nome]), f.resultado, 'Resultados')}</select></div>
@@ -81,6 +82,20 @@ function pintar(alvo) {
       <h2>Quem entra na conta</h2><p>${plural(fora, 'cadastro ficou', 'cadastros ficaram')} de fora: os seus e os de teste.</p><button data-a="quem">Ajustar</button>
       <details class="regra"><summary>Como isto é calculado</summary><p>Uma sessão junta tudo o que a pessoa fez no app e no robô com menos de ${INTERVALO_MIN} minutos de intervalo.</p><p><b>Concluiu:</b> todas as funções usadas terminaram. <b>Em parte:</b> uma terminou e outra não. <b>Parou no meio:</b> o robô ficou esperando uma resposta que não veio.</p><p><b>Outro caminho:</b> parou em uma função e acertou o mesmo valor por outra. Conta como concluída.</p><p><b>Oportunidades:</b> o que não se resolveu, foi por outro caminho ou precisou de mais de ${PASSOS_BONS} respostas do robô.</p><p>Avisos enviados pelo robô não contam como uso.</p><p>O banco guarda o que o robô perguntou, mas quase nunca o que a pessoa digitou. Conteúdo de saúde não aparece.</p></details></section></div>
     <p class="apoio rodape">Lido às ${hora(dados.lidoEm)}. <button class="texto" data-a="atualizar">Atualizar</button></p>`;
+  pintarNavegacao($('#navegacao', alvo));
+}
+
+const listaAberta = (titulo, l, vazio) => `<section><h3>${titulo}</h3>${l.length ? `<ul class="barras">${l.map((x) => `<li><span>${esc(x.nome)}</span>${barra(x.vezes, l[0].vezes)}<b>${plural(x.vezes, 'vez', 'vezes')}</b></li>`).join('')}</ul>` : `<p>${vazio}</p>`}</section>`;
+
+// O período muda sem recarregar a tela: se o quadro já saiu da página, a resposta é descartada.
+async function pintarNavegacao(quadro) {
+  const s = f.semana === 'todas' ? { inicio: dados.semanas[0].inicio, fim: dados.hoje } : dados.semanas[f.semana];
+  try {
+    const [telas, ajuda] = await carregarNavegacao(s.inicio, s.fim);
+    if (!quadro.isConnected) return;
+    quadro.innerHTML = `<div class="duas">${listaAberta('Telas e painéis mais abertos', telas, 'Nenhuma tela registrada.')}${listaAberta('Explicações mais abertas', ajuda, 'Nenhuma explicação aberta.')}</div>
+      <p class="apoio">Registro começou em 28/12/2026. Conta todas as pessoas, inclusive você e os cadastros de teste.</p>`;
+  } catch (e) { if (quadro.isConnected) quadro.innerHTML = falha('a navegação', e); }
 }
 
 export async function telaUso(alvo, eu, aindaAqui) {

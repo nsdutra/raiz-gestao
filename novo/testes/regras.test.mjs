@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { montarSessoes, naSemana, porFuncao, resumo, segundaDe, semanas } from '../js/sessoes.js';
 import { contaPessoa, meusCadastros, motivoFora } from '../js/pessoas.js';
 import { montarAtencao } from '../js/atencao.js';
+import { maisAbertas, nomeDaTela } from '../js/navegacao.js';
 
 const ana = { id: '1', nome: 'Ana Exemplo', chave: 'ana exemplo', empresa: 'Empresa A' };
 const ev = (hora, origem, item, detalhe = null) => ({ quando: `2026-03-10T${hora}:00-03:00`, origem, item, detalhe });
@@ -160,4 +161,12 @@ test('empresa nova: valida e monta os parâmetros', () => {
 test('empresa copiada da matriz não pede ramo nem plano', () => {
   const p = E.novaEmpresa({ matriz: 'm1', nome: 'Demo', responsavel: 'Ana', dias: '', ramos: [], whatsapp: '', email: '' }, [], '2026-12-28');
   assert.deepEqual(p, { p_matriz: 'm1', p_nome: 'Demo', p_responsavel: 'Ana', p_expira: null });
+});
+
+test('navegação: código vira nome, tela nova não some e nomes iguais somam', () => {
+  assert.equal(nomeDaTela('ativos.ficha-ativo'), 'Ficha do ativo');
+  assert.equal(nomeDaTela('i.rv.renda_mensal'), 'Rv renda mensal');
+  assert.equal(nomeDaTela('constructor'), 'Constructor');
+  assert.deepEqual(maisAbertas([{ acao: 'hoje', qtd: '2' }, { acao: 'ativos', qtd: 2 }, { acao: 'ativos.home', qtd: 3 }]),
+    [{ nome: 'Patrimônio', vezes: 5 }, { nome: 'Hoje', vezes: 2 }]);
 });

@@ -1,6 +1,6 @@
 # Raiz Gestão, console novo
 
-Versão 1.3.0. Vive em `/novo/` ao lado do console atual, que segue valendo até a troca.
+Versão 1.7.0. Vive em `/novo/` ao lado do console atual, que segue valendo até a troca.
 
 - **Listas fechadas.** `js/banco.js` separa o que pode ser lido do que pode ser gravado. Só Empresas grava, sempre com confirmação.
 - **Acesso.** O mesmo login do Raiz. Quem decide é o banco, por `fn_sou_master`.
@@ -9,6 +9,6 @@ Versão 1.3.0. Vive em `/novo/` ao lado do console atual, que segue valendo até
 
 | Pasta | O que tem |
 |---|---|
-| `js/sessoes.js`, `js/pessoas.js`, `js/atencao.js`, `js/conversa.js`, `js/oportunidades.js`, `js/empresas.js` | Regras puras, com testes |
+| `js/sessoes.js`, `js/pessoas.js`, `js/atencao.js`, `js/conversa.js`, `js/oportunidades.js`, `js/navegacao.js`, `js/empresas.js` | Regras puras, com testes |
 | `js/telas/` | Uma tela por arquivo |
 | `testes/` | `node --test novo/testes/*.test.mjs` |

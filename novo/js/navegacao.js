@@ -1,0 +1,31 @@
+// VERSÃO: v1.0.0 (28/12/2026)
+// Regras puras da navegação no app: o banco guarda códigos de tela, aqui eles viram nomes.
+const NOMES = {
+  hoje: 'Hoje', 'hoje.minha_gestao': 'Hoje, Minha gestão', 'hoje.raio_x': 'Hoje, Raio-X', ativos: 'Patrimônio',
+  'ativos.home': 'Patrimônio', 'ativos.ficha-ativo': 'Ficha do ativo', 'ativos.ficha-item-controle': 'Ficha do item de controle',
+  'ativos.alertas': 'Alertas', 'ativos.licenca': 'Licença', 'ativos.minha-empresa': 'Minha empresa', 'ativos.pessoas': 'Pessoas',
+  'ativos.sobre': 'Sobre', imoveis: 'Imóveis', 'imovel-ficha': 'Ficha do imóvel', contratos: 'Contratos',
+  'contrato-ficha': 'Ficha do contrato', resumo: 'Financeiro, resumo do mês', mensal: 'Financeiro, recebimentos do mês',
+  saidas: 'Financeiro, saídas', conciliacao: 'Conciliação', inadimplencia: 'Inadimplência', 'recebimento-detalhe': 'Detalhe do recebimento',
+  relatorios: 'Relatórios', 'relatorios-catalogo': 'Relatórios, catálogo', alertas: 'Alertas', socios: 'Sócios', partes: 'Partes',
+  pessoas: 'Pessoas', minutas: 'Minutas', 'minha-empresa': 'Minha empresa', licenca: 'Licença', sobre: 'Sobre', vitrine: 'Vitrine',
+  'links-vitrine': 'Links da vitrine', fiscal: 'Fiscal', 'fiscal-competencia': 'Fiscal, competência',
+  'regras-conciliacao': 'Regras de conciliação', raiz_ia: 'Raiz IA', importar_ia: 'Importar com IA', menu_conta: 'Menu das iniciais',
+  suporte: 'Suporte', busca: 'Busca', 'i.explicar_status_conciliacao': 'Status da conciliação', 'i.desconto_energia': 'Desconto energia',
+  'i.aluguel_antecipado': 'Aluguel antecipado', 'i.ativo.performance': 'Performance do ativo', 'i.ativo.cib': 'CIB',
+  'i.ativo.situacao-uso': 'Situação de uso', 'i.ativo.destinacao': 'Destinação',
+};
+
+// Código sem nome aparece legível, nunca some: tela nova do app não depende desta lista.
+export function nomeDaTela(codigo) {
+  if (Object.hasOwn(NOMES, codigo)) return NOMES[codigo];
+  const t = String(codigo ?? '').replace(/^i\./, '').replace(/[._-]+/g, ' ').trim();
+  return t ? t[0].toUpperCase() + t.slice(1) : 'Sem nome';
+}
+
+// Linhas do banco em ordem, com códigos de mesmo nome somados.
+export function maisAbertas(linhas) {
+  const m = new Map();
+  for (const l of linhas) m.set(nomeDaTela(l.acao), (m.get(nomeDaTela(l.acao)) || 0) + Number(l.qtd));
+  return [...m].map(([nome, vezes]) => ({ nome, vezes })).sort((a, b) => b.vezes - a.vezes);
+}
