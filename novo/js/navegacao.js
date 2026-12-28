@@ -1,4 +1,4 @@
-// VERSÃO: v1.1.0 (28/12/2026)
+// VERSÃO: v1.2.0 (28/12/2026)
 // Regras puras da navegação no app: o banco guarda códigos de tela, aqui eles viram nomes.
 const NOMES = {
   hoje: 'Hoje', 'hoje.minha_gestao': 'Hoje, Minha gestão', 'hoje.raio_x': 'Hoje, Raio-X', ativos: 'Patrimônio',
@@ -38,4 +38,11 @@ export function alvosDaLeitura(pessoas, f) {
   if (!f.pessoa && !f.empresa) return [{ cliente: null, pessoa: null }];
   const l = noFiltro(pessoas, f);
   return f.pessoa ? l.map((p) => ({ cliente: p.cliente, pessoa: p.id })) : [...new Set(l.map((p) => p.cliente))].map((cliente) => ({ cliente, pessoa: null }));
+}
+
+// Um grupo por empresa, em ordem alfabética, sem somar uma na outra.
+export function porEmpresa(lista, empresaDe) {
+  const m = new Map();
+  for (const x of lista) m.set(empresaDe(x), [...(m.get(empresaDe(x)) || []), x]);
+  return [...m].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'));
 }

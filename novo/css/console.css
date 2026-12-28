@@ -1,4 +1,4 @@
-/* VERSÃO: v1.6.0 (28/12/2026) */
+/* VERSÃO: v1.7.0 (28/12/2026) */
 /* Identidade Café e cobre. Feita para ler no sol: fundo claro, texto quase preto,
    etiquetas cheias. Dourado não entra aqui, é exclusivo da Raiz IA. */
 :root {
@@ -61,6 +61,7 @@ nav [aria-current] { background: var(--cafe); color: #fff; }
 .secao > summary::after { content: ""; width: 9px; height: 9px; border: solid var(--cobre); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg) translate(-2px, -2px); flex: none; }
 .secao[open] > summary::after { transform: rotate(225deg) translate(-2px, -2px); }
 .secao > div { padding: 2px 0 24px; }
+.secao h3.empresa-nav { font-size: 16.5px; color: var(--cobre); margin: 22px 0 10px; } .secao h3.empresa-nav:first-child { margin-top: 4px; }
 .secao .duas { gap: 22px clamp(28px, 5vw, 64px); }
 .lista { border-top: 1px solid var(--linha); }
 .item { border-bottom: 1px solid var(--linha); padding: 16px 0; }

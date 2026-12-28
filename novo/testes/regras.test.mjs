@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { montarSessoes, naSemana, porFuncao, resumo, segundaDe, semanas } from '../js/sessoes.js';
 import { contaPessoa, meusCadastros, motivoFora } from '../js/pessoas.js';
 import { montarAtencao } from '../js/atencao.js';
-import { alvosDaLeitura, maisAbertas, noFiltro, nomeDaTela } from '../js/navegacao.js';
+import { alvosDaLeitura, maisAbertas, noFiltro, nomeDaTela, porEmpresa } from '../js/navegacao.js';
 
 const ana = { id: '1', nome: 'Ana Exemplo', chave: 'ana exemplo', empresa: 'Empresa A' };
 const ev = (hora, origem, item, detalhe = null) => ({ quando: `2026-03-10T${hora}:00-03:00`, origem, item, detalhe });
@@ -178,4 +178,9 @@ test('filtro de uso: pessoa com dois cadastros soma os dois, e a empresa restrin
   assert.deepEqual(alvosDaLeitura(l, { pessoa: 'ana', empresa: '' }), [{ cliente: 'a', pessoa: '1' }, { cliente: 'b', pessoa: '2' }]);
   assert.deepEqual(alvosDaLeitura(l, { pessoa: '', empresa: 'A' }), [{ cliente: 'a', pessoa: null }]);
   assert.deepEqual(alvosDaLeitura(l, { pessoa: 'ana', empresa: 'B' }), [{ cliente: 'b', pessoa: '2' }]);
+});
+
+test('registros da mesma pessoa ficam separados por empresa', () => {
+  const l = [{ e: 'B', n: 1 }, { e: 'A', n: 2 }, { e: 'B', n: 3 }];
+  assert.deepEqual(porEmpresa(l, (x) => x.e).map(([e, x]) => [e, x.map((y) => y.n)]), [['A', [2]], ['B', [1, 3]]]);
 });

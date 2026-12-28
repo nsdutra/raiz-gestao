@@ -1,4 +1,4 @@
-// VERSÃO: v1.4.0 (28/12/2026)
+// VERSÃO: v1.5.0 (28/12/2026)
 // Busca o uso no banco e entrega sessões prontas. Guarda em memória até atualizar.
 import { ler } from './banco.js';
 import { montarSessoes, semanas, diaLocal } from './sessoes.js';
@@ -42,16 +42,29 @@ async function buscar(eu) {
   const linhas = await ler('fn_adocao_pessoas', { ...periodo, p_cliente_id: null, p_pessoa_id: null });
   const meus = meusCadastros(eu.cadastros);
   const ajustes = lerAjustes();
+  // Os seus cadastros se reconhecem pelo login: o nome pode mudar de uma empresa para outra.
+  const meuNome = eu.cadastros.map((c) => c.nome || '').sort((a, b) => b.length - a.length)[0];
   const pessoas = linhas.map((l) => {
     const p = { id: l.pessoa_id, nome: l.pessoa_nome, empresa: l.nome_empresa, cliente: l.cliente_id, chave: chaveDe(l.pessoa_nome), dias: l.dias_ativos };
-    return { ...p, motivo: motivoFora(p, meus), conta: contaPessoa(p, meus, ajustes) };
+    const regra = { motivo: motivoFora(p, meus), conta: contaPessoa(p, meus, ajustes) };
+    return meus.ids.has(p.id) ? { ...p, ...regra, chave: 'eu', nome: meuNome || p.nome } : { ...p, ...regra };
   });
   const ativas = pessoas.filter((p) => p.conta && p.dias > 0);
-  const eventos = ativas.length ? await ler('fn_atividade_detalhe', { p_pessoas: ativas.map((p) => p.id), ...periodo }) : [];
-  const porId = new Map(ativas.map((p) => [p.id, []]));
+  return { hoje, semanas: sems, pessoas, sessoes: await sessoesDe(ativas, periodo), periodo, avulsas: new Map(), lidoEm: new Date() };
+}
+
+async function sessoesDe(cadastros, periodo) {
+  const eventos = cadastros.length ? await ler('fn_atividade_detalhe', { p_pessoas: cadastros.map((p) => p.id), ...periodo }) : [];
+  const porId = new Map(cadastros.map((p) => [p.id, []]));
   for (const e of eventos) porId.get(e.pessoa_id)?.push(e);
-  const sessoes = ativas.flatMap((p) => montarSessoes(porId.get(p.id), p)).sort((x, y) => new Date(y.inicio) - new Date(x.inicio));
+  const sessoes = cadastros.flatMap((p) => montarSessoes(porId.get(p.id), p)).sort((x, y) => new Date(y.inicio) - new Date(x.inicio));
   const vistos = new Set();
   for (const s of sessoes) { s.ultima = !vistos.has(s.pessoa.chave); vistos.add(s.pessoa.chave); }
-  return { hoje, semanas: sems, pessoas, sessoes, lidoEm: new Date() };
+  return sessoes;
+}
+
+// Quem fica fora da conta só é lido quando você o escolhe, e não entra nos números gerais.
+export async function carregarAvulsa(dados, chave) {
+  const fora = dados.pessoas.filter((p) => p.chave === chave && !p.conta && p.dias > 0);
+  dados.avulsas.set(chave, await sessoesDe(fora, dados.periodo));
 }
