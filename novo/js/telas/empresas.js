@@ -1,0 +1,153 @@
+// VERSÃO: v1.0.0 (27/12/2026)
+import { apagarArquivos, gravar, ler } from '../banco.js';
+import { FILTROS, passa, planejar, situacao } from '../empresas.js';
+import { diaLocal } from '../sessoes.js';
+import { $, avisar, ddmm, esc, espera, falha, plural } from '../ui.js';
+
+let lista = [];
+let hoje = '';
+let filtro = 'todas';
+let marcadas = new Set();
+let desfazer = null;
+
+const data = (d) => (d ? `${ddmm(d)}/${d.slice(2, 4)}` : 'sem validade');
+const ACOES = { prorrogar: 'Prorrogar', suspender: 'Suspender', reativar: 'Reativar', teste: 'Marcar como teste', cliente: 'Marcar como cliente' };
+
+const linha = (e) => {
+  const s = situacao(e, hoje);
+  return `<li class="empresa"><label class="marca"><input type="checkbox" data-f="marca" value="${esc(e.id)}" aria-label="Selecionar ${esc(e.nome)}"${marcadas.has(e.id) ? ' checked' : ''}></label>
+    <button class="nome" data-a="abrir" data-p="${esc(e.id)}">${esc(e.nome)}<small>${e.teste ? 'Teste. ' : ''}${e.licenca ? `${esc(e.licenca.plano)}, ${data(e.licenca.expira)}. ` : ''}${e.ultimo_uso ? `Uso em ${ddmm(e.ultimo_uso)}` : 'Nunca usou'}</small></button>
+    <span class="etiqueta ${s.tom}">${s.nome}</span></li>`;
+};
+
+function pintar(alvo) {
+  const l = lista.filter((e) => passa(e, filtro, hoje));
+  const vencidas = lista.filter((e) => passa(e, 'vencidas', hoje)).length;
+  marcadas = new Set([...marcadas].filter((id) => lista.some((e) => e.id === id)));
+  alvo.innerHTML = `<h1>${vencidas ? plural(vencidas, 'vencida', 'vencidas') : plural(lista.length, 'empresa', 'empresas')}</h1>
+    <div class="fichas" role="group" aria-label="Filtro">${Object.entries(FILTROS).map(([k, n]) => `<button data-a="filtro" data-p="${k}" aria-pressed="${k === filtro}">${n} ${lista.filter((e) => passa(e, k, hoje)).length}</button>`).join('')}</div>
+    ${desfazer ? `<p>${plural(desfazer.length, 'empresa alterada', 'empresas alteradas')}. <button class="texto" data-a="desfazer">Desfazer</button></p>` : ''}
+    ${l.length ? `<p><button class="texto" data-a="todas">${l.every((e) => marcadas.has(e.id)) ? 'Desmarcar' : 'Selecionar'} todas</button></p><ul class="lista">${l.map(linha).join('')}</ul>` : '<p>Nenhuma empresa neste filtro.</p>'}
+    ${marcadas.size ? `<div class="lote" role="region" aria-label="Ações em lote"><b>${plural(marcadas.size, 'selecionada', 'selecionadas')}</b><div>${Object.entries(ACOES).map(([k, n]) => `<button data-a="lote" data-p="${k}">${n}</button>`).join('')}</div></div>` : ''}`;
+}
+
+async function buscar() {
+  hoje = diaLocal(new Date());
+  lista = await ler('fn_empresas_painel');
+}
+
+export async function telaEmpresas(alvo, eu, aindaAqui) {
+  alvo.innerHTML = `<h1>Empresas</h1>${espera('Lendo')}`;
+  desfazer = null;
+  try { await buscar(); if (aindaAqui()) pintar(alvo); } catch (e) { if (aindaAqui()) alvo.innerHTML = `<h1>Empresas</h1>${falha('as empresas', e)}`; }
+}
+
+const ajustar = (e, expira, status, motivo) => gravar('fn_gestao_licenca_ajustar', {
+  p_licenca_id: e.licenca.id, p_nova_expiracao: expira, p_status: status, p_motivo: motivo, p_novo_plano_codigo: null, p_limpar_expiracao: expira === null,
+});
+
+const aplicar = (x, motivo) => ('teste' in x
+  ? gravar('fn_empresa_teste_definir', { p_cliente_id: x.e.id, p_teste: x.teste, p_motivo: motivo })
+  : ajustar(x.e, x.expira, x.status, motivo));
+
+const volta = (x) => ('teste' in x ? { e: x.e, teste: !x.teste } : { e: x.e, expira: x.e.licenca.expira, status: x.e.licenca.status });
+
+const muda = (x) => (x.pula ? `Fica como está: ${x.pula}`
+  : 'teste' in x ? (x.teste ? 'Cliente → teste' : 'Teste → cliente')
+    : x.status !== x.e.licenca.status ? (x.status === 'suspenso' ? 'Perde o acesso agora' : 'Volta a ter acesso')
+      : `${data(x.e.licenca.expira)} → ${data(x.expira)}`);
+
+async function executar(planos, motivo, alvo) {
+  const feitos = [];
+  const erros = [];
+  for (const x of planos) {
+    try { await aplicar(x, motivo); feitos.push(volta(x)); } catch (e) { erros.push(`${x.e.nome}: ${e.message}`); }
+  }
+  try { await buscar(); } catch { erros.push('Não consegui reler a lista'); }
+  desfazer = feitos.length ? feitos : null;
+  marcadas.clear();
+  pintar(alvo);
+  avisar(erros.length ? `${feitos.length} feitas. Falhou: ${erros.join('. ')}` : `${plural(feitos.length, 'empresa alterada', 'empresas alteradas')}.`);
+}
+
+function janela(html, aoFechar) {
+  const d = $('#janela');
+  d.innerHTML = html;
+  d.returnValue = '';
+  d.onclose = () => aoFechar?.(d.returnValue, d);
+  d.showModal();
+  return d;
+}
+
+function confirmarLote(acao, empresas, alvo) {
+  let planos = planejar(acao, empresas, hoje);
+  const itens = () => planos.map((x) => `<li><b>${esc(x.e.nome)}</b><small>${esc(muda(x))}</small></li>`).join('');
+  const d = janela(`<h2 id="j-t">${ACOES[acao]}</h2><form method="dialog">
+    ${acao === 'prorrogar' ? '<label class="campo" for="dias">Por quanto tempo</label><select id="dias"><option value="30">30 dias</option><option value="90">90 dias</option><option value="365">1 ano</option></select>' : ''}
+    <ul class="antes">${itens()}</ul><label class="campo" for="motivo">Motivo</label><input id="motivo" maxlength="120" required placeholder="Fica no registro">
+    <div class="pe"><button class="principal" value="ok">${ACOES[acao]}</button><button value="x" formnovalidate>Cancelar</button></div></form>`, (r, dd) => {
+    const validos = planos.filter((x) => !x.pula);
+    if (r === 'ok' && validos.length) executar(validos, $('#motivo', dd).value.trim(), alvo);
+  });
+  $('#dias', d)?.addEventListener('change', (ev) => { planos = planejar(acao, empresas, hoje, Number(ev.target.value)); $('.antes', d).innerHTML = itens(); });
+}
+
+function abrir(e) {
+  const s = situacao(e, hoje);
+  janela(`<h2 id="j-t">${esc(e.nome)}</h2><p><span class="etiqueta ${s.tom}">${s.nome}</span> ${e.teste ? 'Empresa de teste' : ''}</p>
+    <ul class="simples"><li>Plano: ${esc(e.licenca?.plano || 'nenhum')}, ${data(e.licenca?.expira)}</li><li>Ramos: ${esc(e.ramos.join(', ') || 'nenhum')}</li>
+    <li>${plural(e.ativos, 'ativo', 'ativos')}, ${plural(e.contratos, 'contrato', 'contratos')}, ${plural(e.pessoas, 'pessoa', 'pessoas')}</li><li>${e.ultimo_uso ? `Último uso em ${data(e.ultimo_uso)}` : 'Ninguém usou ainda'}</li><li>Cliente desde ${data(e.desde)}</li></ul>
+    <div class="fichas"><button data-a="uma" data-k2="prorrogar" data-p="${esc(e.id)}">Prorrogar</button>
+    ${e.licenca?.status === 'ativo' ? (e.matriz ? '' : `<button data-a="uma" data-k2="suspender" data-p="${esc(e.id)}">Suspender</button>`) : `<button data-a="uma" data-k2="reativar" data-p="${esc(e.id)}">Reativar</button>`}
+    ${e.matriz ? '' : `<button data-a="uma" data-k2="${e.teste ? 'cliente' : 'teste'}" data-p="${esc(e.id)}">${e.teste ? 'Marcar como cliente' : 'Marcar como teste'}</button>`}
+    ${e.teste && !e.matriz ? `<button class="perigo" data-a="excluir" data-p="${esc(e.id)}">Excluir</button>` : ''}</div>
+    ${e.teste ? '' : '<p class="apoio">Só empresa de teste pode ser excluída.</p>'}
+    <form method="dialog" class="pe"><button>Fechar</button></form>`);
+}
+
+async function excluir(e, alvo) {
+  let r;
+  try { r = await gravar('fn_apagar_empresa_completa', { p_cliente_id: e.id, p_simular: true }); } catch (x) { avisar(x.message); return; }
+  const d = janela(`<h2 id="j-t">Excluir ${esc(e.nome)}</h2><p><b>Não dá para desfazer.</b> Some tudo isto:</p>
+    <ul class="simples">${[['ativos', 'ativos'], ['contratos', 'contratos'], ['lancamentos', 'lançamentos'], ['documentos', 'documentos'], ['controles', 'controles'], ['pessoas', 'pessoas'], ['arquivos', 'arquivos'], ['logins', 'logins']].map(([k, n]) => `<li>${Number(r[k] || 0)} ${n}</li>`).join('')}</ul>
+    <form method="dialog"><label class="campo" for="conf">Digite o nome da empresa</label><input id="conf" autocomplete="off">
+    <div class="pe"><button class="perigo" value="ok" id="b-exc" disabled>Excluir de vez</button><button value="x">Cancelar</button></div></form>`, async (v, dd) => {
+    if (v !== 'ok' || $('#conf', dd).value.trim() !== e.nome) return;
+    try {
+      await gravar('fn_apagar_empresa_completa', { p_cliente_id: e.id, p_simular: false });
+      let nota = 'Empresa excluída.';
+      try { await apagarArquivos(e.id); } catch (x) { nota = `Empresa excluída, mas sobraram arquivos ou logins: ${x.message}`; }
+      desfazer = null;
+      marcadas.delete(e.id);
+      await buscar();
+      pintar(alvo);
+      avisar(nota);
+    } catch (x) { avisar(`Nada foi excluído. ${x.message}`); }
+  });
+  $('#conf', d).addEventListener('input', (ev) => { $('#b-exc', d).disabled = ev.target.value.trim() !== e.nome; });
+}
+
+export function acaoEmpresas(alvo, el) {
+  const { a, p, f } = el.dataset;
+  const e = lista.find((x) => x.id === p);
+  if (f === 'marca') {
+    marcadas[el.checked ? 'add' : 'delete'](el.value);
+    pintar(alvo);
+    $(`input[value="${el.value}"]`, alvo)?.focus();
+  } else if (a === 'filtro') { filtro = p; marcadas.clear(); pintar(alvo); } else if (a === 'todas') {
+    const l = lista.filter((x) => passa(x, filtro, hoje));
+    const tudo = l.every((x) => marcadas.has(x.id));
+    marcadas = new Set(tudo ? [] : l.map((x) => x.id));
+    pintar(alvo);
+  } else if (a === 'lote') confirmarLote(p, lista.filter((x) => marcadas.has(x.id)), alvo);
+  else if (a === 'abrir') abrir(e);
+  else if (a === 'uma' || a === 'excluir') {
+    const d = $('#janela');
+    d.onclose = null;
+    d.close();
+    if (a === 'uma') confirmarLote(el.dataset.k2, [e], alvo); else excluir(e, alvo);
+  } else if (a === 'desfazer') {
+    const l = desfazer;
+    executar(l, 'Desfeito no console', alvo).then(() => { desfazer = null; pintar(alvo); });
+  }
+}

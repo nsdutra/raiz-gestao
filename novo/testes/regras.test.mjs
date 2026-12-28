@@ -106,3 +106,37 @@ test('quem só leu a agenda recebeu o que pediu', () => {
   assert.equal(ondeParou(s.eventos), null);
   assert.equal(conversa(s.eventos)[0].texto, 'Mostrou a agenda: Hoje, qua 11/03');
 });
+
+const { montarOportunidades } = await import('../js/oportunidades.js');
+const E = await import('../js/empresas.js');
+test('parou em uma função e acertou o mesmo valor por outra', () => {
+  const p = rb('10:00', 'Conciliação', W, { robo: 'Entendi assim:\n💰 R$ 3.000,00\n1️⃣ Confirma' });
+  const pago = (soma) => rb('10:01', 'Diárias', null, { etapa: 'rotina_casa_pagamento', dados: { n: 12, soma } });
+  const s = um(p, pago(3000));
+  assert.equal(s.resultado, 'outro');
+  assert.equal(resumo([s]).concluidas, 1);
+  assert.equal(um(p, pago(200)).resultado, 'parte');
+  assert.equal(conversa(s.eventos)[1].texto, 'Deu baixa em 12 diárias, R$ 3.000,00');
+  assert.deepEqual(montarOportunidades([s]).map((x) => x.id), ['outro_caminho|Conciliação']);
+});
+test('mostra a opção que a pessoa tocou', () => {
+  const l = conversa([rb('10:00', 'mensagem', W, { robo: 'O que é?\n1️⃣ É comprovante ← é isso que eu li\n2️⃣ Outro' }), rb('10:01', 'Conciliação', W, { robo: 'Confirma?', dados: { resposta: '1' } })]);
+  assert.equal(l[1].pessoa, 'Escolheu “É comprovante”');
+});
+test('mais de quatro passos vira oportunidade; quatro não', () => {
+  const n = (q) => um(...Array.from({ length: q - 1 }, (_, i) => rb(`10:0${i}`, 'Recibo', W, { robo: `Pergunta ${i}` })), rb('10:09', 'Recibo', 'menu'));
+  assert.equal(montarOportunidades([n(4)]).length, 0);
+  assert.equal(montarOportunidades([n(5)])[0].tipo, 'muitos_passos');
+});
+test('empresas: situação, filtro e plano de cada ação', () => {
+  const H = '2026-03-10';
+  const e = (expira, status = 'ativo', x = {}) => ({ nome: 'A', teste: false, licenca: { id: 'l', expira, status }, ...x });
+  assert.equal(E.situacao(e('2026-03-09'), H).nome, 'Vencida');
+  assert.equal(E.situacao(e('2026-03-10'), H).nome, 'A vencer');
+  assert.equal(E.situacao(e(null), H).nome, 'Ativa');
+  assert.equal(E.passa(e(null, 'ativo', { teste: true }), 'sem_uso', H), false);
+  assert.equal(E.planejar('prorrogar', [e('2026-01-01')], H, 30)[0].expira, '2026-04-09');
+  assert.equal(E.planejar('prorrogar', [e('2026-03-20')], H, 30)[0].expira, '2026-04-19');
+  assert.equal(E.planejar('prorrogar', [e(null)], H)[0].pula, 'não tem validade');
+  assert.equal(E.planejar('suspender', [e(null, 'ativo', { matriz: true })], H)[0].pula, 'é a sua matriz');
+});

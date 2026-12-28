@@ -1,8 +1,9 @@
-// VERSÃO: v1.1.0 (27/12/2026)
+// VERSÃO: v1.2.0 (27/12/2026)
 import { ler } from '../banco.js';
 import { montarAtencao, NIVEIS } from '../atencao.js';
 import { carregarUso } from '../uso-dados.js';
 import { naSemana, resumo, somaDias, diaLocal } from '../sessoes.js';
+import { montarOportunidades, TIPOS } from '../oportunidades.js';
 import { $, esc, dolar, plural, falha, espera, copiar } from '../ui.js';
 
 let itens = [];
@@ -20,7 +21,7 @@ const grupo = ([nivel, n]) => {
 const numero = (valor, rotulo) => `<div><strong>${valor}</strong><span>${rotulo}</span></div>`;
 
 export async function telaHoje(alvo, eu, aindaAqui) {
-  alvo.innerHTML = `<h1 id="t-hoje">Hoje</h1><div class="numeros"><div id="b-uso" class="par">${espera('Lendo')}</div><div id="b-ia" class="par">${espera('Lendo')}</div></div><section aria-label="Assuntos" id="b-atencao"></section>`;
+  alvo.innerHTML = `<h1 id="t-hoje">Hoje</h1><div class="numeros"><div id="b-uso" class="par">${espera('Lendo')}</div><div id="b-ia" class="par">${espera('Lendo')}</div></div><section aria-label="Assuntos" id="b-atencao"></section><section aria-label="Oportunidades" id="b-op"></section>`;
   const hoje = diaLocal(new Date());
   const erros7d = ler('fn_saude_erros_agrupados', { p_data_inicio: somaDias(hoje, -6), p_data_fim: hoje, p_cliente_id: null, p_pessoa_id: null });
   const uso = carregarUso(eu);
@@ -46,6 +47,9 @@ export async function telaHoje(alvo, eu, aindaAqui) {
     if (!aindaAqui()) return;
     const r = resumo(naSemana(d.sessoes, d.semanas.at(-1)));
     $('#b-uso').innerHTML = numero(r.pessoas, r.pessoas === 1 ? 'pessoa na semana' : 'pessoas na semana') + numero(`${r.concluidas}/${r.sessoes}`, 'sessões concluídas');
+    const op = montarOportunidades([...naSemana(d.sessoes, d.semanas.at(-1)), ...naSemana(d.sessoes, d.semanas.at(-2))]);
+    $('#b-op').innerHTML = op.length ? `<h2 class="nivel"><span class="etiqueta">Oportunidades</span></h2><details class="assunto"><summary><span>Uso que não fluiu, em 2 semanas</span><b>${op.length}</b></summary>
+      <ul class="detalhe">${op.map((x) => `<li><b>${esc(x.funcao)}</b> ${TIPOS[x.tipo].nome.toLowerCase()}</li>`).join('')}</ul><button data-a="ir" data-k="uso">Ver em Uso</button></details>` : '';
   } catch { if (aindaAqui()) $('#b-uso').innerHTML = numero('sem leitura', 'uso da semana'); }
 }
 

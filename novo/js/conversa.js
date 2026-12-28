@@ -1,8 +1,8 @@
-// VERSÃO: v1.0.0 (27/12/2026)
+// VERSÃO: v1.1.0 (27/12/2026)
 // Traduz cada registro em uma frase que se entende. Módulo puro, com testes.
-const OCULTAS = new Set(['empresa_fixada', 'empresa_principal', 'pendencia_guardada', 'calendario_pedido']);
+export const OCULTAS = new Set(['empresa_fixada', 'empresa_principal', 'pendencia_guardada', 'calendario_pedido']);
 const DO_SISTEMA = new Set(['comercial.aviso_cadastro', 'documentos.resumo']);
-const JA_ENTREGOU = /^(agenda_navegar|pos_|nps_|novidade_pos|cobrar_pos)/;
+export const JA_ENTREGOU = /^(agenda_navegar|pos_|nps_|novidade_pos|cobrar_pos)/;
 const reais = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const limpo = (t) => String(t).replace(/[*_]/g, '').replace(/\p{Extended_Pictographic}\uFE0F?/gu, '').replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}(]+/u, '').trim();
 const OPCAO = /^\S*?\uFE0F?\u20E3\s*/u;
@@ -33,6 +33,8 @@ export function descrever(e) {
   }
   if (OCULTAS.has(e.etapa)) return null;
   const pessoa = d.escreveu ? `Escreveu: “${d.escreveu}”` : d.termo ? `Buscou “${d.termo}”` : null;
+  if (e.etapa === 'rotina_casa_pagamento' && d.n) return { quem: 'Robô', texto: `Deu baixa em ${d.n} ${d.n === 1 ? 'diária' : 'diárias'}, ${reais(d.soma)}` };
+  if (e.etapa === 'rotina_casa_resumo') return { quem: 'Robô', texto: d.a_pagar != null ? `Mostrou as diárias, com ${reais(d.a_pagar)} a pagar` : 'Mostrou as diárias' };
   if (e.robo) {
     const { fala, opcoes } = lerRobo(e.robo);
     if (e.etapa === 'menu_inicial') return { quem: 'Robô', pessoa, texto: 'Mostrou o menu principal', opcoes };
@@ -60,6 +62,9 @@ export function conversa(eventos) {
     const x = descrever(e);
     if (!x) continue;
     const ultimo = saida.at(-1);
+    // O robô grava o número da opção tocada junto da pergunta seguinte.
+    const tocou = ultimo?.opcoes[Number(e.dados?.resposta) - 1];
+    if (tocou && !x.pessoa) x.pessoa = `Escolheu “${tocou.split(' ←')[0].trim()}”`;
     if (ultimo && !x.pessoa && ultimo.quem === x.quem && ultimo.texto === x.texto) {
       // O app grava cada entrada duas vezes no mesmo instante.
       if (e.origem !== 'app_login' || new Date(e.quando) - new Date(ultimo.fim) > 60000) ultimo.vezes += 1;

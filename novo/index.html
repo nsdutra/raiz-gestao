@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- VERSÃO: v1.2.0 (27/12/2026) -->
+<!-- VERSÃO: v1.3.0 (27/12/2026) -->
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -7,8 +7,10 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#fffbf5">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src https://oduwpttbbemypiypjsux.supabase.co; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src https://oduwpttbbemypiypjsux.supabase.co; base-uri 'none'; form-action 'self'; manifest-src 'self'; worker-src 'self'">
 <title>Raiz Gestão</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="img/app-192.png">
 <link rel="icon" href="img/simbolo.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;500;600&display=swap">
@@ -27,10 +29,11 @@
   </form>
 </main>
 <div id="console" hidden>
-  <header><img src="img/simbolo.png" alt="" width="36" height="46"><b>Raiz Gestão</b>
+  <header><img src="img/simbolo.png" alt="" width="36" height="46"><b>Raiz Gestão</b><button class="texto" id="instalar" hidden>Instalar</button>
     <nav aria-label="Principal">
       <button data-a="ir" data-k="hoje"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h4l2-6 4 12 2-6h4"/></svg>Hoje</button>
       <button data-a="ir" data-k="uso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M12 20V4M19 20V10"/></svg>Uso</button>
+      <button data-a="ir" data-k="empresas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V6l8-3v17M12 9l8 2v9M3 20h18M8 9v0M8 13v0M16 14v0"/></svg>Empresas</button>
     </nav>
     <a href="../">Console atual</a><button class="texto" data-a="sair">Sair</button></header>
   <main id="tela"></main>

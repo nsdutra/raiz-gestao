@@ -1,5 +1,5 @@
-// VERSÃO: v1.2.0 (27/12/2026)
-// Única porta para o banco. Nesta fase só há leitura.
+// VERSÃO: v1.3.0 (27/12/2026)
+// Única porta para o banco. Leitura e gravação têm listas fechadas e separadas.
 // A chave abaixo é pública por desenho: quem protege os dados são as travas do banco.
 const URL_BANCO = 'https://oduwpttbbemypiypjsux.supabase.co';
 const CHAVE_PUBLICA = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9kdXdwdHRiYmVteXBpeXBqc3V4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUyODEyOTcsImV4cCI6MjEwMDg1NzI5N30.9-cu1CV1wPbo5UH1G2eAsWqsvS54AWNuQZOlifc9a7w';
@@ -9,7 +9,7 @@ export const cliente = window.supabase.createClient(URL_BANCO, CHAVE_PUBLICA);
 // Lista fechada: função fora daqui não é chamada, mesmo por engano.
 const LEITURAS = new Set([
   'fn_cockpit_atencao', 'fn_ia_saude_painel', 'fn_empresas_em_limite', 'fn_saude_erros_agrupados',
-  'fn_adocao_pessoas', 'fn_atividade_detalhe',
+  'fn_adocao_pessoas', 'fn_atividade_detalhe', 'fn_empresas_painel',
 ]);
 
 export async function ler(funcao, parametros = {}) {
@@ -17,6 +17,26 @@ export async function ler(funcao, parametros = {}) {
   const { data, error } = await cliente.schema('gestao').rpc(funcao, parametros);
   if (error) throw new Error(error.message);
   return data ?? [];
+}
+
+// Função de gravação e o esquema onde ela vive. Todas conferem o master e registram quem fez.
+const GRAVACOES = {
+  fn_gestao_licenca_ajustar: 'public', fn_apagar_empresa_completa: 'public', fn_empresa_teste_definir: 'gestao',
+};
+
+export async function gravar(funcao, parametros) {
+  if (!Object.hasOwn(GRAVACOES, funcao)) throw new Error(`Gravação não liberada no console: ${funcao}`);
+  const { data, error } = await cliente.schema(GRAVACOES[funcao]).rpc(funcao, parametros);
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// Arquivos e logins da empresa já excluída.
+export async function apagarArquivos(cliente_id) {
+  const { data, error } = await cliente.functions.invoke('gestao-apagar-arquivos-empresa', { body: { cliente_id } });
+  const erro = error?.message || data?.erro || (data?.falhas?.length ? data.falhas.join('; ') : '');
+  if (erro) throw new Error(erro);
+  return data;
 }
 
 export async function entrar(email, password) {

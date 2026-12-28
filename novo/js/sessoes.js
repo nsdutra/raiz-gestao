@@ -1,4 +1,4 @@
-// VERSÃO: v1.2.0 (27/12/2026)
+// VERSÃO: v1.3.0 (27/12/2026)
 // Regras de uso: transforma eventos soltos em sessões com resultado.
 // Módulo puro (sem tela e sem banco), coberto por testes em /novo/testes.
 
@@ -7,6 +7,7 @@ const FUSO = 'America/Sao_Paulo';
 
 export const RESULTADOS = {
   concluiu: { nome: 'Concluiu', tom: 'ok' },
+  outro: { nome: 'Resolveu por outro caminho', tom: 'ok' },
   parte: { nome: 'Concluiu em parte', tom: 'atencao' },
   parou: { nome: 'Parou no meio', tom: 'atencao' },
   erro: { nome: 'Deu erro', tom: 'agora' },
@@ -14,6 +15,8 @@ export const RESULTADOS = {
   conversou: { nome: 'Só conversou', tom: 'neutro' },
   entrou: { nome: 'Só entrou', tom: 'neutro' },
 };
+
+export const resolveu = (r) => r === 'concluiu' || r === 'outro';
 
 const GENERICO = new Set(['mensagem', 'mensagem de voz']);
 // Registros que o sistema grava sozinho, ou que não são uma tarefa da pessoa.
@@ -79,10 +82,17 @@ function fechar(eventos, pessoa) {
   if (funcoes.some((f) => f.estado === 'concluiu')) {
     for (const f of funcoes) if (etapas.has(f.nome)) f.estado = 'concluiu';
   }
+  // Parou aqui, mas logo depois acertou o mesmo valor por outra função.
+  for (const f of funcoes.filter((x) => x.estado === 'parou')) {
+    const perguntas = uteis.filter((e) => e.item === f.nome && e.robo);
+    const valores = new Set(perguntas.flatMap((e) => [...e.robo.matchAll(/R\$\s*([\d.]+,\d{2})/g)].map((m) => Number(m[1].replace(/\./g, '').replace(',', '.')))));
+    const desde = perguntas.at(-1)?.quando;
+    if (desde && uteis.some((e) => e.quando > desde && e.item !== f.nome && estadoDoEvento(e) === 'concluiu' && valores.has(Number(e.dados?.soma ?? e.dados?.valor)))) f.estado = 'outro';
+  }
   const tem = (x) => funcoes.some((f) => f.estado === x);
   const soltos = uteis.filter((e) => GENERICO.has(e.item)).map(estadoDoEvento);
   let resultado;
-  if (tem('concluiu')) resultado = funcoes.every((f) => f.estado === 'concluiu') ? 'concluiu' : 'parte';
+  if (tem('concluiu')) resultado = !funcoes.every((f) => resolveu(f.estado)) ? 'parte' : tem('outro') ? 'outro' : 'concluiu';
   else if (tem('erro') || soltos.includes('erro')) resultado = 'erro';
   else if (tem('nao_entendeu') || soltos.includes('nao_entendeu')) resultado = 'nao_entendeu';
   else if (tem('parou')) resultado = 'parou';
@@ -140,7 +150,7 @@ export function porFuncao(sessoes) {
 export function resumo(sessoes) {
   return {
     sessoes: sessoes.length,
-    concluidas: sessoes.filter((s) => s.resultado === 'concluiu').length,
+    concluidas: sessoes.filter((s) => resolveu(s.resultado)).length,
     emParte: sessoes.filter((s) => s.resultado === 'parte').length,
     pessoas: new Set(sessoes.map((s) => s.pessoa.chave)).size,
   };

@@ -1,11 +1,12 @@
-// VERSÃO: v1.1.0 (27/12/2026)
+// VERSÃO: v1.2.0 (27/12/2026)
 import { cliente, entrar, quemSou, sair } from './banco.js';
 import { esquecer } from './uso-dados.js';
 import { levarAoClaude, telaHoje } from './telas/hoje.js';
 import { acaoUso, telaUso } from './telas/uso.js';
+import { acaoEmpresas, telaEmpresas } from './telas/empresas.js';
 import { $ } from './ui.js';
 
-const TELAS = { hoje: telaHoje, uso: telaUso };
+const TELAS = { hoje: telaHoje, uso: telaUso, empresas: telaEmpresas };
 let eu = null;
 let vez = 0;
 
@@ -58,10 +59,16 @@ document.addEventListener('click', async (ev) => {
   const { a, k, i } = el.dataset;
   if (a === 'ir') location.hash = k;
   else if (a === 'levar') levarAoClaude(Number(i));
-  else if (a === 'atualizar') { esquecer(); abrir(); } else if (a === 'sair') { await sair(); esquecer(); mostrarLogin(); } else acaoUso($('#tela'), el);
+  else if (a === 'atualizar') { esquecer(); abrir(); } else if (a === 'sair') { await sair(); esquecer(); mostrarLogin(); } else (telaAtual() === 'empresas' ? acaoEmpresas : acaoUso)($('#tela'), el);
 });
-document.addEventListener('change', (ev) => { if (ev.target.dataset.f) acaoUso($('#tela'), ev.target); });
+document.addEventListener('change', (ev) => { if (ev.target.dataset.f) (telaAtual() === 'empresas' ? acaoEmpresas : acaoUso)($('#tela'), ev.target); });
 document.addEventListener('recarregar', abrir);
 window.addEventListener('hashchange', () => { if (eu) abrir(); });
 cliente.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_OUT' && eu) { esquecer(); mostrarLogin('Sua sessão terminou. Entre de novo.'); } });
+// Aplicativo: o botão só aparece quando o navegador permite instalar.
+let convite = null;
+window.addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); convite = ev; $('#instalar').hidden = false; });
+window.addEventListener('appinstalled', () => { $('#instalar').hidden = true; });
+$('#instalar').addEventListener('click', () => { convite?.prompt(); $('#instalar').hidden = true; });
+navigator.serviceWorker?.register('sw.js').catch(() => {});
 conferir();
