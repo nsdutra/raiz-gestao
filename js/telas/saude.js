@@ -1,6 +1,10 @@
 // ============================================================================
 // js/telas/saude.js — Raiz Gestão
 //
+// v0.16.0 (28/12/2026, sessão 20261228-1233-central-ajuda, demanda 52a1bb14; PLANO_EXECUCAO_ONDA1_NAVEGACAO_RAIZ v1.0.0, de acordo do
+// Nicola 28/12 18:26) — filtro "Tipo de registro" sobre as funções mais usadas do app e bloco "Navegação no app": telas, painéis e
+// explicações mais abertos (gestao.fn_funcoes_mais_usadas_app com p_categoria). Versão anterior: 0.15.0
+//
 // v0.15.0 (25/11/2026, sessão 20261125-2002-porta-ia-f2, demanda e3298a8a; FICHA_PORTA_UNICA_IA_RAIZ v1.2.0 §10, de acordo do Nicola
 // 25/11 20:02) — nova seção "Situação da IA" no topo (independe do filtro): por provedor, estado (verde/vermelho) com motivo e
 // desde quando, último ok, chamadas e falhas em 24 h, gasto estimado do mês × limite (barra) e o limite e as faixas de aviso
@@ -291,6 +295,12 @@ async function telaSaudeInit() {
                     ${sdPessoas.map(p => `<option value="${p.pessoa_id}" data-cliente="${p.cliente_id}">${pmEsc(p.nome)} · ${pmEsc(p.nome_empresa)}</option>`).join('')}
                 </select>
             </label>
+            <label class="flex flex-col gap-1">
+                <span class="text-[10px] font-bold uppercase" style="color:var(--sage)">Tipo de registro</span>
+                <select id="sd-filtro-categoria" onchange="sdCarregar()" class="text-xs font-bold p-2 rounded-lg border-2" style="border-color:var(--line)">
+                    ${SD_CATEGORIAS.map(([v, rotulo]) => `<option value="${v}">${rotulo}</option>`).join('')}
+                </select>
+            </label>
             ${gestaoFiltroPeriodoHtml('sd', 7)}
             <button onclick="sdCarregar()" class="text-xs font-bold px-3 py-2 rounded-lg text-white" style="background:var(--pine)">Aplicar</button>
         </div>
@@ -318,6 +328,10 @@ function sdMudarEmpresa() {
     sdCarregar();
 }
 
+// categorias calculadas pelo banco em log_acessos.categoria; navegação e ajuda têm bloco próprio
+const SD_CATEGORIAS = [['', 'Todos'], ['funcao', 'Funções'], ['login', 'Entradas e saídas'], ['comunicacao', 'Comunicações'],
+    ['opiniao', 'Opiniões'], ['rotina', 'Rotinas automáticas'], ['equipe_raiz', 'Equipe Raiz']];
+
 async function sdCarregar() {
     const el = document.getElementById('sd-conteudo');
     el.innerHTML = `<p class="text-sm" style="color:var(--sage)">Carregando...</p>`;
@@ -326,16 +340,20 @@ async function sdCarregar() {
     const clienteId = document.getElementById('sd-filtro-empresa').value || null;
     const pessoaId = document.getElementById('sd-filtro-pessoa').value || null;
 
-    const [{ data, error }, { data: topApp, error: e2 }, { data: topBot, error: e3 }, { data: custoIa, error: e4 }, { data: custoIaReal, error: e5 }, { data: errosAgrupados, error: e6 }] = await Promise.all([
+    const categoria = document.getElementById('sd-filtro-categoria').value || null;
+    const [{ data, error }, { data: topApp, error: e2 }, { data: topBot, error: e3 }, { data: custoIa, error: e4 }, { data: custoIaReal, error: e5 }, { data: errosAgrupados, error: e6 }, { data: topTelas, error: e7 }, { data: topAjuda, error: e8 }] = await Promise.all([
         dbAuth.schema('gestao').rpc('fn_saude_resumo', { p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: clienteId, p_pessoa_id: pessoaId }),
-        dbAuth.schema('gestao').rpc('fn_funcoes_mais_usadas_app', { p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: clienteId, p_pessoa_id: pessoaId }),
+        dbAuth.schema('gestao').rpc('fn_funcoes_mais_usadas_app', { p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: clienteId, p_pessoa_id: pessoaId, p_categoria: categoria }),
         dbAuth.schema('gestao').rpc('fn_funcoes_mais_usadas_bot', { p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: clienteId, p_pessoa_id: pessoaId }),
         dbAuth.schema('gestao').rpc('fn_saude_custo_ia', { p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: clienteId, p_pessoa_id: pessoaId }),
         dbAuth.schema('gestao').rpc('fn_saude_custo_ia_real', { p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: clienteId }),
-        dbAuth.schema('gestao').rpc('fn_saude_erros_agrupados', { p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: clienteId, p_pessoa_id: pessoaId })
+        dbAuth.schema('gestao').rpc('fn_saude_erros_agrupados', { p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: clienteId, p_pessoa_id: pessoaId }),
+        dbAuth.schema('gestao').rpc('fn_funcoes_mais_usadas_app', { p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: clienteId, p_pessoa_id: pessoaId, p_categoria: 'navegacao' }),
+        dbAuth.schema('gestao').rpc('fn_funcoes_mais_usadas_app', { p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: clienteId, p_pessoa_id: pessoaId, p_categoria: 'ajuda' })
     ]);
     if (error) { el.innerHTML = `<p class="text-sm" style="color:var(--danger)">Erro: ${error.message}</p>`; return; }
     const s = (data && data[0]) || {};
+    if (e7 || e8) console.warn('Navegação indisponível:', (e7 || e8).message);
     if (e2 || e3) console.warn('Funções mais usadas indisponível:', (e2 || e3).message);
     if (e4) { el.innerHTML = `<p class="text-sm" style="color:var(--danger)">Erro ao carregar custo de IA: ${e4.message}</p>`; return; }
     // NOVO (30/08/2026) — fn_saude_custo_ia_real não bloqueia a tela se
@@ -560,6 +578,20 @@ async function sdCarregar() {
                     ${(topBot || []).map(b => gestaoBarra(b.funcionalidade, b.qtd, maiorBot)).join('') || `<p class="text-sm" style="color:var(--sage)">Sem eventos registrados no período.</p>`}
                 </div>
             </div>
+        </div>
+
+        <h2 class="text-sm font-extrabold mb-3 flex items-center" style="color:var(--ink)">
+            Navegação no app (período selecionado)
+            ${gestaoInfoIcone('Quantas vezes cada tela, painel ou explicação foi aberto. Só o código da tela é guardado, nunca nome de pessoa ou de bem. Não entra nas contagens de uso das outras telas.')}
+        </h2>
+        <div class="grid md:grid-cols-2 gap-6 mb-6">
+            ${[['Telas e painéis mais abertos', topTelas, e7], ['Explicações mais abertas', topAjuda, e8]].map(([titulo, linhas, erro]) => `
+            <div>
+                <p class="text-[10px] font-bold uppercase mb-2" style="color:var(--sage)">${titulo}</p>
+                <div class="space-y-2">
+                    ${(linhas || []).map(l => gestaoBarra(pmEsc(l.acao), l.qtd, Math.max(1, ...linhas.map(x => Number(x.qtd))))).join('') || `<p class="text-sm" style="color:var(--sage)">${erro ? 'Leitura indisponível agora.' : 'Sem registros no período.'}</p>`}
+                </div>
+            </div>`).join('')}
         </div>
 
         <div class="p-4 rounded-xl border-2" style="border-color:var(--line);background:var(--paper)">
