@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { montarSessoes, naSemana, porFuncao, resumo, segundaDe, semanas } from '../js/sessoes.js';
 import { contaPessoa, meusCadastros, motivoFora } from '../js/pessoas.js';
+import * as A from '../js/acessos.js';
 import { montarAtencao } from '../js/atencao.js';
 import { alvosDaLeitura, maisAbertas, noFiltro, nomeDaTela, porEmpresa } from '../js/navegacao.js';
 
@@ -183,4 +184,19 @@ test('filtro de uso: pessoa com dois cadastros soma os dois, e a empresa restrin
 test('registros da mesma pessoa ficam separados por empresa', () => {
   const l = [{ e: 'B', n: 1 }, { e: 'A', n: 2 }, { e: 'B', n: 3 }];
   assert.deepEqual(porEmpresa(l, (x) => x.e).map(([e, x]) => [e, x.map((y) => y.n)]), [['A', [2]], ['B', [1, 3]]]);
+});
+
+test('acessos: o que conferir, filtro, busca e ações', () => {
+  const b = { pessoa_id: '1', cliente_id: 'a', nome: 'Ána Lima', nome_empresa: 'A', perfil: 'admin', email: 'Ana@x.com', login_id: 'l1', login_email: 'ana@x.com', login_ultimo: '2026-01-01' };
+  assert.deepEqual(A.pendencias(b), []);
+  assert.equal(A.pendencias({ ...b, login_email: 'outra@x.com', login_ultimo: null }).length, 2);
+  assert.equal(A.pendencias({ ...b, login_id: null }).length, 0);
+  const solto = { pessoa_id: null, login_id: 'l9', login_email: 'z@x.com' };
+  assert.ok(A.passa(solto, 'conferir') && !A.passa(solto, 'todas') && !A.passa(solto, 'com'));
+  assert.ok(A.achou(b, 'ana li') && !A.achou(b, 'bia'));
+  assert.deepEqual(A.acoes(b, 'eu'), ['link', 'trocar', 'tirar']);
+  assert.deepEqual(A.acoes(b, 'l1'), []);
+  assert.deepEqual(A.acoes({ ...b, perfil: 'master' }, 'eu'), []);
+  assert.deepEqual(A.acoes({ ...b, login_id: null }, 'eu'), ['ligar']);
+  assert.ok(A.ultimoAdmin([b], b) && !A.ultimoAdmin([b, { ...b, pessoa_id: '2', login_id: 'l2' }], b));
 });

@@ -1,4 +1,4 @@
-// VERSÃO: v1.7.0 (28/12/2026)
+// VERSÃO: v1.8.0 (28/12/2026)
 // Única porta para o banco. Leitura e gravação têm listas fechadas e separadas.
 // A chave abaixo é pública por desenho: quem protege os dados são as travas do banco.
 const URL_BANCO = 'https://oduwpttbbemypiypjsux.supabase.co';
@@ -10,7 +10,7 @@ export const cliente = window.supabase.createClient(URL_BANCO, CHAVE_PUBLICA);
 const LEITURAS = new Set([
   'fn_cockpit_atencao', 'fn_ia_saude_painel', 'fn_empresas_em_limite', 'fn_saude_erros_agrupados',
   'fn_adocao_pessoas', 'fn_atividade_detalhe', 'fn_empresas_painel',
-  'fn_funcoes_mais_usadas_app',
+  'fn_funcoes_mais_usadas_app', 'fn_lista_pessoas',
 ]);
 
 export async function ler(funcao, parametros = {}) {
@@ -24,6 +24,7 @@ export async function ler(funcao, parametros = {}) {
 const GRAVACOES = {
   fn_gestao_licenca_ajustar: 'public', fn_apagar_empresa_completa: 'public', fn_empresa_teste_definir: 'gestao',
   fn_massa_matriz_definir: 'gestao', fn_empresa_criar: 'gestao', fn_empresa_copiar: 'gestao',
+  fn_pessoa_login_ajustar: 'gestao',
 };
 
 export async function gravar(funcao, parametros) {
@@ -58,6 +59,12 @@ export async function entrar(email, password) {
     if (/rate limit|too many/i.test(error.message)) throw new Error('Muitas tentativas. Espere alguns minutos.');
     throw new Error('Não foi possível entrar. Verifique a conexão e tente de novo.');
   }
+}
+
+// O mesmo e-mail do "Esqueci a senha": o link abre o app, onde a pessoa cria a senha nova.
+export async function enviarLinkDeSenha(email) {
+  const { error } = await cliente.auth.resetPasswordForEmail(email, { redirectTo: 'https://app.raizpatrimonio.com.br/' });
+  if (error) throw new Error(/rate limit|too many|security purposes/i.test(error.message) ? 'Muitos envios seguidos. Espere alguns minutos.' : `Não consegui enviar o e-mail. ${error.message}`);
 }
 
 // "local": sai só deste navegador. O padrão derrubaria também o app no celular.
