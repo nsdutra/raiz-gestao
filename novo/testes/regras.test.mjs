@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { montarSessoes, naSemana, porFuncao, resumo, segundaDe, semanas } from '../js/sessoes.js';
 import { contaPessoa, meusCadastros, motivoFora } from '../js/pessoas.js';
 import { montarAtencao } from '../js/atencao.js';
-import { maisAbertas, nomeDaTela } from '../js/navegacao.js';
+import { alvosDaLeitura, maisAbertas, noFiltro, nomeDaTela } from '../js/navegacao.js';
 
 const ana = { id: '1', nome: 'Ana Exemplo', chave: 'ana exemplo', empresa: 'Empresa A' };
 const ev = (hora, origem, item, detalhe = null) => ({ quando: `2026-03-10T${hora}:00-03:00`, origem, item, detalhe });
@@ -169,4 +169,13 @@ test('navegação: código vira nome, tela nova não some e nomes iguais somam',
   assert.equal(nomeDaTela('constructor'), 'Constructor');
   assert.deepEqual(maisAbertas([{ acao: 'hoje', qtd: '2' }, { acao: 'ativos', qtd: 2 }, { acao: 'ativos.home', qtd: 3 }]),
     [{ nome: 'Patrimônio', vezes: 5 }, { nome: 'Hoje', vezes: 2 }]);
+});
+
+test('filtro de uso: pessoa com dois cadastros soma os dois, e a empresa restringe', () => {
+  const l = [{ id: '1', chave: 'ana', empresa: 'A', cliente: 'a' }, { id: '2', chave: 'ana', empresa: 'B', cliente: 'b' }, { id: '3', chave: 'bia', empresa: 'A', cliente: 'a' }];
+  assert.equal(noFiltro(l, { pessoa: 'ana', empresa: '' }).length, 2);
+  assert.deepEqual(alvosDaLeitura(l, { pessoa: '', empresa: '' }), [{ cliente: null, pessoa: null }]);
+  assert.deepEqual(alvosDaLeitura(l, { pessoa: 'ana', empresa: '' }), [{ cliente: 'a', pessoa: '1' }, { cliente: 'b', pessoa: '2' }]);
+  assert.deepEqual(alvosDaLeitura(l, { pessoa: '', empresa: 'A' }), [{ cliente: 'a', pessoa: null }]);
+  assert.deepEqual(alvosDaLeitura(l, { pessoa: 'ana', empresa: 'B' }), [{ cliente: 'b', pessoa: '2' }]);
 });

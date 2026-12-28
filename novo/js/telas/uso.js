@@ -1,6 +1,7 @@
-// VERSÃO: v1.4.0 (28/12/2026)
+// VERSÃO: v1.5.0 (28/12/2026)
 import { carregarNavegacao, carregarUso, esquecer, gravarAjustes, lerAjustes } from '../uso-dados.js';
 import { naSemana, porFuncao, resumo, RESULTADOS, INTERVALO_MIN, resolveu } from '../sessoes.js';
+import { alvosDaLeitura, noFiltro } from '../navegacao.js';
 import { conversa, ondeParou } from '../conversa.js';
 import { montarOportunidades, PASSOS_BONS, TIPOS } from '../oportunidades.js';
 import { $, barra, copiar, ddmm, diaCurto, esc, espera, falha, hora, plural } from '../ui.js';
@@ -19,9 +20,9 @@ function celula(l, i, chave) {
   return `<td><button class="cel ${tom}" data-a="celula" data-p="${esc(chave)}" data-s="${i}" aria-label="${esc(l[0].pessoa.nome)}, semana de ${ddmm(dados.semanas[i].inicio)}: ${ok} de ${s.length} concluídas">${ok}/${s.length}</button></td>`;
 }
 
-function matriz() {
+function matriz(sessoes) {
   const m = new Map();
-  for (const s of dados.sessoes) m.set(s.pessoa.chave, [...(m.get(s.pessoa.chave) || []), s]);
+  for (const s of sessoes) m.set(s.pessoa.chave, [...(m.get(s.pessoa.chave) || []), s]);
   if (!m.size) return '<p>Ninguém usou nas últimas seis semanas.</p>';
   const linhas = [...m].sort((a, b) => b[1].length - a[1].length);
   return `<div class="rola"><table class="matriz"><thead><tr><th scope="col">Pessoa</th>${dados.semanas.map((s) => `<th scope="col">${ddmm(s.inicio)}</th>`).join('')}</tr></thead><tbody>
@@ -51,50 +52,91 @@ const oportunidade = (x, i) => `<details class="assunto"><summary><span>${esc(ti
 
 const opcoes = (l, v, todos) => `<option value="">${todos}</option>${l.map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}`;
 
+const CHAVE_ABERTAS = 'raiz-gestao.uso-abertas';
+let abertas = new Set(['quem']);
+try { abertas = new Set(JSON.parse(localStorage.getItem(CHAVE_ABERTAS)) ?? ['quem']); } catch { /* sem armazenamento: começa no padrão */ }
+
+function lembrar(id, aberta) {
+  abertas[aberta ? 'add' : 'delete'](id);
+  try { localStorage.setItem(CHAVE_ABERTAS, JSON.stringify([...abertas])); } catch { /* vale só agora */ }
+}
+
+// "toggle" não sobe pela página: só a fase de captura o vê daqui.
+document.addEventListener('toggle', (ev) => {
+  const { sec, fixa } = ev.target.dataset ?? {};
+  if (sec && !fixa) lembrar(sec, ev.target.open);
+}, true);
+
+const secao = (id, titulo, n, corpo, fixa = false) => `<details class="secao" data-sec="${id}"${fixa ? ' data-fixa="1"' : ''}${fixa || abertas.has(id) ? ' open' : ''}><summary><h2 id="h-${id}">${titulo}</h2><b id="n-${id}">${n}</b></summary><div>${corpo}</div></details>`;
+
+const quandoFoi = (n) => (f.semana === 'todas' ? 'em seis semanas' : f.semana === n - 1 ? 'nesta semana' : f.semana === n - 2 ? 'na semana passada' : `na semana de ${ddmm(dados.semanas[f.semana].inicio)}`);
+const porNome = (a, b) => a[1].localeCompare(b[1], 'pt-BR');
+
 function pintar(alvo) {
-  const base = noPeriodo();
-  const r = resumo(base);
   const n = dados.semanas.length;
-  const nomes = [...new Map(dados.sessoes.map((s) => [s.pessoa.chave, s.pessoa.nome]))].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
-  const empresas = [...new Set(dados.sessoes.map((s) => s.pessoa.empresa))].sort((a, b) => a.localeCompare(b, 'pt-BR')).map((e) => [e, e]);
-  const filtradas = base.filter((s) => (!f.pessoa || s.pessoa.chave === f.pessoa) && (!f.empresa || s.pessoa.empresa === f.empresa) && (!f.resultado || s.resultado === f.resultado));
-  const funcoes = porFuncao(filtradas);
+  const quando = quandoFoi(n);
+  const comUso = dados.pessoas.filter((p) => p.dias > 0);
+  const empresas = [...new Set(comUso.map((p) => p.empresa))].map((e) => [e, e]).sort(porNome);
+  const daEmpresa = noFiltro(comUso, { empresa: f.empresa });
+  if (f.pessoa && !daEmpresa.some((p) => p.chave === f.pessoa)) f.pessoa = '';
+  const nomes = [...new Map(daEmpresa.map((p) => [p.chave, p.nome]))]
+    .map(([k, nome]) => [k, daEmpresa.some((p) => p.chave === k && p.conta) ? nome : `${nome} (fora da conta)`]).sort(porNome);
+  const filtrado = Boolean(f.pessoa || f.empresa);
+  const cadastros = noFiltro(comUso, f);
+  const soNavegacao = filtrado && !cadastros.some((p) => p.conta);
+  const quem = f.pessoa ? cadastros[0].nome : f.empresa;
+
+  const todas = noFiltroSessoes(dados.sessoes);
+  const base = noFiltroSessoes(noPeriodo());
+  const r = resumo(base);
+  const lista = base.filter((s) => !f.resultado || s.resultado === f.resultado);
+  const funcoes = porFuncao(base);
   oportunidades = montarOportunidades(base);
   const usaram = new Set(base.map((s) => s.pessoa.empresa));
   const semUso = [...new Set(dados.pessoas.filter((p) => p.conta).map((p) => p.empresa))].filter((e) => !usaram.has(e));
   const fora = dados.pessoas.filter((p) => !p.conta).length;
-  const quando = f.semana === 'todas' ? 'em seis semanas' : f.semana === n - 1 ? 'nesta semana' : f.semana === n - 2 ? 'na semana passada' : `na semana de ${ddmm(dados.semanas[f.semana].inicio)}`;
-  const filtro = f.pessoa || f.empresa || f.resultado;
-  alvo.innerHTML = `<h1>${r.pessoas ? `${plural(r.pessoas, 'pessoa usou', 'pessoas usaram')} ${quando}` : `Ninguém usou ${quando}`}</h1>
-    <p class="abre">${r.sessoes ? `Foram ${plural(r.sessoes, 'sessão', 'sessões')}: ${plural(r.concluidas, 'concluída', 'concluídas')}, ${r.emParte} em parte e ${r.sessoes - r.concluidas - r.emParte} sem concluir.` : 'Nenhuma sessão registrada.'}</p>
+
+  const contagem = r.pessoas ? `${plural(r.pessoas, 'pessoa usou', 'pessoas usaram')} ${quando}` : `Ninguém usou ${quando}`;
+  const titulo = f.pessoa || soNavegacao ? `${esc(quem)}, ${quando}` : f.empresa ? `${esc(quem)}: ${contagem[0].toLowerCase()}${contagem.slice(1)}` : contagem;
+  const abre = soNavegacao ? `${f.pessoa ? 'Fica' : 'Todos aqui ficam'} fora da conta de uso: aparece só a navegação. Para ver as sessões, marque em Quem entra na conta.`
+    : r.sessoes ? `${r.sessoes === 1 ? 'Foi' : 'Foram'} ${plural(r.sessoes, 'sessão', 'sessões')}: ${plural(r.concluidas, 'concluída', 'concluídas')}, ${r.emParte} em parte e ${r.sessoes - r.concluidas - r.emParte} sem concluir.` : 'Nenhuma sessão registrada.';
+
+  const navegacao = secao('nav', 'Por onde navegam no app', '', `<div id="navegacao">${espera('Lendo as telas abertas.')}</div>`, soNavegacao);
+  const conta = secao('conta', 'Quem entra na conta', '', `<p>${plural(fora, 'cadastro ficou', 'cadastros ficaram')} de fora: os seus e os de teste.</p><button data-a="quem">Ajustar</button>
+      <details class="regra"><summary>Como isto é calculado</summary><p>Uma sessão junta tudo o que a pessoa fez no app e no robô com menos de ${INTERVALO_MIN} minutos de intervalo.</p><p><b>Concluiu:</b> todas as funções usadas terminaram. <b>Em parte:</b> uma terminou e outra não. <b>Parou no meio:</b> o robô ficou esperando uma resposta que não veio.</p><p><b>Outro caminho:</b> parou em uma função e acertou o mesmo valor por outra. Conta como concluída.</p><p><b>Oportunidades:</b> o que não se resolveu, foi por outro caminho ou precisou de mais de ${PASSOS_BONS} respostas do robô.</p><p>Avisos enviados pelo robô não contam como uso.</p><p>O banco guarda o que o robô perguntou, mas quase nunca o que a pessoa digitou. Conteúdo de saúde não aparece.</p></details>`);
+  const quadros = soNavegacao ? navegacao : `${secao('quem', 'Quem usou', new Set(todas.map((s) => s.pessoa.chave)).size, matriz(todas))}
+    ${navegacao}
+    ${secao('op', 'Oportunidades', oportunidades.length, oportunidades.length ? `<div class="assuntos">${oportunidades.map(oportunidade).join('')}</div>` : `<p>${base.length ? 'Tudo se resolveu em poucos passos.' : 'Nenhuma sessão no período.'}</p>`)}
+    ${secao('ses', 'O que aconteceu', base.length, `<div class="filtros resultado"><select data-f="resultado" aria-label="Resultado">${opcoes(Object.entries(RESULTADOS).map(([k, x]) => [k, x.nome]), f.resultado, 'Todos os resultados')}</select></div>
+      ${f.resultado ? `<p class="apoio">${plural(lista.length, 'sessão', 'sessões')} com este resultado.</p>` : ''}
+      ${lista.length ? `<ul class="lista">${lista.slice(0, f.mostrar).map(sessao).join('')}</ul>` : '<p>Nenhuma sessão com este filtro.</p>'}
+      ${lista.length > f.mostrar ? `<button data-a="mais">Mostrar mais ${Math.min(LOTE, lista.length - f.mostrar)}</button>` : ''}`)}
+    ${secao('fun', 'O que usou', funcoes.length, funcoes.length ? `<ul class="barras">${funcoes.slice(0, 12).map((x) => `<li><span>${esc(x.nome)}</span>${barra(x.concluidas, x.sessoes)}<b>${x.concluidas} de ${x.sessoes}</b></li>`).join('')}</ul><p class="apoio">Sessões em que a função foi concluída, sobre as que tentaram.</p>` : '<p>Nenhuma função usada.</p>')}
+    ${filtrado ? '' : secao('sem', `Empresas sem uso ${quando}`, semUso.length, semUso.length ? `<ul class="simples">${semUso.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : '<p>Todas usaram.</p>')}`;
+
+  alvo.innerHTML = `<h1 id="t-uso">${titulo}</h1>
+    <p class="abre">${abre}</p>
     <div class="fichas" role="group" aria-label="Período">${[['todas', 'Seis semanas'], [n - 1, 'Esta semana'], [n - 2, 'Semana passada'], ...(f.semana < n - 2 ? [[f.semana, `Semana de ${ddmm(dados.semanas[f.semana].inicio)}`]] : [])].map(([k, t]) => `<button data-a="semana" data-s="${k}" aria-pressed="${f.semana === k}">${t}</button>`).join('')}</div>
-    <h2>Quem usou</h2>${matriz()}
-    <h2>Por onde navegam no app</h2><div id="navegacao">${espera('Lendo as telas abertas.')}</div>
-    <h2 id="h-op">Oportunidades</h2>${oportunidades.length ? `<div class="assuntos">${oportunidades.map(oportunidade).join('')}</div>` : '<p>Tudo se resolveu em poucos passos.</p>'}
-    <div class="duas"><section aria-labelledby="h-ses"><h2 id="h-ses">O que aconteceu</h2>
-      <div class="filtros"><select data-f="pessoa" aria-label="Pessoa">${opcoes(nomes, f.pessoa, 'Pessoas')}</select><select data-f="empresa" aria-label="Empresa">${opcoes(empresas, f.empresa, 'Empresas')}</select><select data-f="resultado" aria-label="Resultado">${opcoes(Object.entries(RESULTADOS).map(([k, x]) => [k, x.nome]), f.resultado, 'Resultados')}</select></div>
-      ${filtro ? `<p class="apoio">${plural(filtradas.length, 'sessão', 'sessões')} com este filtro. <button class="texto" data-a="limpar">Limpar</button></p>` : ''}
-      ${filtradas.length ? `<ul class="lista">${filtradas.slice(0, f.mostrar).map(sessao).join('')}</ul>` : '<p>Nenhuma sessão com este filtro.</p>'}
-      ${filtradas.length > f.mostrar ? `<button data-a="mais">Mostrar mais ${Math.min(LOTE, filtradas.length - f.mostrar)}</button>` : ''}</section>
-    <section aria-labelledby="h-fun"><h2 id="h-fun">O que usou</h2>
-      ${funcoes.length ? `<ul class="barras">${funcoes.slice(0, 12).map((x) => `<li><span>${esc(x.nome)}</span>${barra(x.concluidas, x.sessoes)}<b>${x.concluidas} de ${x.sessoes}</b></li>`).join('')}</ul><p class="apoio">Sessões em que a função foi concluída, sobre as que tentaram.</p>` : '<p>Nenhuma função usada.</p>'}
-      <h2>Empresas sem uso ${quando}</h2>${semUso.length ? `<ul class="simples">${semUso.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : '<p>Todas usaram.</p>'}
-      <h2>Quem entra na conta</h2><p>${plural(fora, 'cadastro ficou', 'cadastros ficaram')} de fora: os seus e os de teste.</p><button data-a="quem">Ajustar</button>
-      <details class="regra"><summary>Como isto é calculado</summary><p>Uma sessão junta tudo o que a pessoa fez no app e no robô com menos de ${INTERVALO_MIN} minutos de intervalo.</p><p><b>Concluiu:</b> todas as funções usadas terminaram. <b>Em parte:</b> uma terminou e outra não. <b>Parou no meio:</b> o robô ficou esperando uma resposta que não veio.</p><p><b>Outro caminho:</b> parou em uma função e acertou o mesmo valor por outra. Conta como concluída.</p><p><b>Oportunidades:</b> o que não se resolveu, foi por outro caminho ou precisou de mais de ${PASSOS_BONS} respostas do robô.</p><p>Avisos enviados pelo robô não contam como uso.</p><p>O banco guarda o que o robô perguntou, mas quase nunca o que a pessoa digitou. Conteúdo de saúde não aparece.</p></details></section></div>
+    <div class="filtros"><select data-f="empresa" aria-label="Empresa">${opcoes(empresas, f.empresa, 'Todas as empresas')}</select><select data-f="pessoa" aria-label="Pessoa">${opcoes(nomes, f.pessoa, 'Todas as pessoas')}</select></div>
+    ${filtrado ? '<button class="texto" data-a="limpar">Limpar filtro</button>' : ''}
+    <div class="secoes">${quadros}${conta}</div>
     <p class="apoio rodape">Lido às ${hora(dados.lidoEm)}. <button class="texto" data-a="atualizar">Atualizar</button></p>`;
-  pintarNavegacao($('#navegacao', alvo));
+  pintarNavegacao($('#navegacao', alvo), $('#n-nav', alvo), filtrado);
 }
+
+const noFiltroSessoes = (l) => l.filter((s) => (!f.pessoa || s.pessoa.chave === f.pessoa) && (!f.empresa || s.pessoa.empresa === f.empresa));
 
 const listaAberta = (titulo, l, vazio) => `<section><h3>${titulo}</h3>${l.length ? `<ul class="barras">${l.map((x) => `<li><span>${esc(x.nome)}</span>${barra(x.vezes, l[0].vezes)}<b>${plural(x.vezes, 'vez', 'vezes')}</b></li>`).join('')}</ul>` : `<p>${vazio}</p>`}</section>`;
 
-// O período muda sem recarregar a tela: se o quadro já saiu da página, a resposta é descartada.
-async function pintarNavegacao(quadro) {
+// O filtro muda sem recarregar a tela: se o quadro já saiu da página, a resposta é descartada.
+async function pintarNavegacao(quadro, numero, filtrado) {
   const s = f.semana === 'todas' ? { inicio: dados.semanas[0].inicio, fim: dados.hoje } : dados.semanas[f.semana];
   try {
-    const [telas, ajuda] = await carregarNavegacao(s.inicio, s.fim);
+    const [telas, ajuda] = await carregarNavegacao(s.inicio, s.fim, alvosDaLeitura(dados.pessoas, f));
     if (!quadro.isConnected) return;
+    numero.textContent = telas.length === 12 ? '12+' : telas.length;
     quadro.innerHTML = `<div class="duas">${listaAberta('Telas e painéis mais abertos', telas, 'Nenhuma tela registrada.')}${listaAberta('Explicações mais abertas', ajuda, 'Nenhuma explicação aberta.')}</div>
-      <p class="apoio">Registro começou em 28/12/2026. Conta todas as pessoas, inclusive você e os cadastros de teste.</p>`;
+      <p class="apoio">Registro começou em 28/12/2026.${f.pessoa ? '' : ` Conta todas as pessoas${filtrado ? ' da empresa' : ''}, inclusive as que ficam fora da conta de uso.`}</p>`;
   } catch (e) { if (quadro.isConnected) quadro.innerHTML = falha('a navegação', e); }
 }
 
@@ -129,10 +171,10 @@ function quemConta() {
 export function acaoUso(alvo, el) {
   const { a, p, s } = el.dataset;
   const semana = s === 'todas' ? s : Number(s);
-  let foco = false;
+  let foco = '';
   if (a === 'semana') Object.assign(f, { semana, mostrar: LOTE });
-  else if (a === 'pessoa') { Object.assign(f, { pessoa: f.pessoa === p ? '' : p, mostrar: LOTE }); foco = true; }
-  else if (a === 'celula') { Object.assign(f, { pessoa: p, semana, empresa: '', resultado: '', mostrar: LOTE }); foco = true; }
+  else if (a === 'pessoa') { Object.assign(f, { pessoa: f.pessoa === p ? '' : p, mostrar: LOTE }); foco = 't-uso'; }
+  else if (a === 'celula') { Object.assign(f, { pessoa: p, semana, resultado: '', mostrar: LOTE }); lembrar('ses', true); foco = 'h-ses'; }
   else if (a === 'limpar') Object.assign(f, { semana: 'todas', pessoa: '', empresa: '', resultado: '', mostrar: LOTE });
   else if (a === 'mais') f.mostrar += LOTE;
   else if (a === 'levar-op') {
@@ -143,7 +185,7 @@ export function acaoUso(alvo, el) {
   else if (el.dataset.f) Object.assign(f, { [el.dataset.f]: el.value, mostrar: LOTE });
   else return false;
   pintar(alvo);
-  if (foco) $('#h-ses').scrollIntoView();
+  if (foco) $(`#${foco}`).scrollIntoView();
   else if (el.dataset.f) $(`[data-f=${el.dataset.f}]`).focus();
   return true;
 }

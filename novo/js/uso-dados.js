@@ -1,4 +1,4 @@
-// VERSÃO: v1.3.0 (28/12/2026)
+// VERSÃO: v1.4.0 (28/12/2026)
 // Busca o uso no banco e entrega sessões prontas. Guarda em memória até atualizar.
 import { ler } from './banco.js';
 import { montarSessoes, semanas, diaLocal } from './sessoes.js';
@@ -24,11 +24,12 @@ export function carregarUso(eu) {
   return guardado;
 }
 
-// Telas e explicações abertas no app. Contagem do banco: inclui todo mundo, sem a lista de quem entra na conta.
-export function carregarNavegacao(inicio, fim) {
-  const k = `${inicio}/${fim}`;
+// Telas e explicações abertas no app, somadas entre os alvos. O banco devolve até 12 por leitura.
+export function carregarNavegacao(inicio, fim, alvos) {
+  const k = JSON.stringify([inicio, fim, alvos]);
   if (!navegacao.has(k)) {
-    const pedir = (p_categoria) => ler('fn_funcoes_mais_usadas_app', { p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: null, p_pessoa_id: null, p_categoria }).then(maisAbertas);
+    const pedir = (p_categoria) => Promise.all(alvos.map((x) => ler('fn_funcoes_mais_usadas_app', { p_data_inicio: inicio, p_data_fim: fim, p_cliente_id: x.cliente, p_pessoa_id: x.pessoa, p_categoria })))
+      .then((l) => maisAbertas(l.flat()).slice(0, 12));
     navegacao.set(k, Promise.all([pedir('navegacao'), pedir('ajuda')]).catch((e) => { navegacao.delete(k); throw e; }));
   }
   return navegacao.get(k);
@@ -42,7 +43,7 @@ async function buscar(eu) {
   const meus = meusCadastros(eu.cadastros);
   const ajustes = lerAjustes();
   const pessoas = linhas.map((l) => {
-    const p = { id: l.pessoa_id, nome: l.pessoa_nome, empresa: l.nome_empresa, chave: chaveDe(l.pessoa_nome), dias: l.dias_ativos };
+    const p = { id: l.pessoa_id, nome: l.pessoa_nome, empresa: l.nome_empresa, cliente: l.cliente_id, chave: chaveDe(l.pessoa_nome), dias: l.dias_ativos };
     return { ...p, motivo: motivoFora(p, meus), conta: contaPessoa(p, meus, ajustes) };
   });
   const ativas = pessoas.filter((p) => p.conta && p.dias > 0);

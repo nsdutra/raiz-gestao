@@ -1,4 +1,4 @@
-// VERSÃO: v1.0.0 (28/12/2026)
+// VERSÃO: v1.1.0 (28/12/2026)
 // Regras puras da navegação no app: o banco guarda códigos de tela, aqui eles viram nomes.
 const NOMES = {
   hoje: 'Hoje', 'hoje.minha_gestao': 'Hoje, Minha gestão', 'hoje.raio_x': 'Hoje, Raio-X', ativos: 'Patrimônio',
@@ -28,4 +28,14 @@ export function maisAbertas(linhas) {
   const m = new Map();
   for (const l of linhas) m.set(nomeDaTela(l.acao), (m.get(nomeDaTela(l.acao)) || 0) + Number(l.qtd));
   return [...m].map(([nome, vezes]) => ({ nome, vezes })).sort((a, b) => b.vezes - a.vezes);
+}
+
+// Quem o filtro alcança. A mesma pessoa pode ter um cadastro em cada empresa.
+export const noFiltro = (pessoas, f) => pessoas.filter((p) => (!f.pessoa || p.chave === f.pessoa) && (!f.empresa || p.empresa === f.empresa));
+
+// O banco lê uma empresa e um cadastro por vez: o filtro vira a menor lista de leituras.
+export function alvosDaLeitura(pessoas, f) {
+  if (!f.pessoa && !f.empresa) return [{ cliente: null, pessoa: null }];
+  const l = noFiltro(pessoas, f);
+  return f.pessoa ? l.map((p) => ({ cliente: p.cliente, pessoa: p.id })) : [...new Set(l.map((p) => p.cliente))].map((cliente) => ({ cliente, pessoa: null }));
 }
