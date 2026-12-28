@@ -1,6 +1,6 @@
-// VERSÃO: v1.1.0 (27/12/2026)
+// VERSÃO: v1.2.0 (28/12/2026)
 import { apagarArquivos, gravar, ler } from '../banco.js';
-import { FILTROS, RAMOS, passa, planejar, situacao } from '../empresas.js';
+import { FILTROS, PLANOS, RAMOS, RAMOS_PLANO, novaEmpresa, passa, planejar, situacao } from '../empresas.js';
 import { diaLocal } from '../sessoes.js';
 import { $, avisar, ddmm, esc, espera, falha, plural } from '../ui.js';
 
@@ -25,6 +25,7 @@ function pintar(alvo) {
   const vencidas = lista.filter((e) => passa(e, 'vencidas', hoje)).length;
   marcadas = new Set([...marcadas].filter((id) => lista.some((e) => e.id === id)));
   alvo.innerHTML = `<h1>${vencidas ? plural(vencidas, 'vencida', 'vencidas') : plural(lista.length, 'empresa', 'empresas')}</h1>
+    <p><button class="principal" data-a="nova">Nova empresa</button></p>
     <div class="fichas" role="group" aria-label="Filtro">${Object.entries(FILTROS).map(([k, n]) => `<button data-a="filtro" data-p="${k}" aria-pressed="${k === filtro}">${n} ${lista.filter((e) => passa(e, k, hoje)).length}</button>`).join('')}</div>
     ${desfazer ? `<p>${plural(desfazer.length, 'empresa alterada', 'empresas alteradas')}. <button class="texto" data-a="desfazer">Desfazer</button></p>` : ''}
     ${l.length ? `<p><button class="texto" data-a="todas">${l.every((e) => marcadas.has(e.id)) ? 'Desmarcar' : 'Selecionar'} todas</button></p><ul class="lista">${l.map(linha).join('')}</ul>` : '<p>Nenhuma empresa neste filtro.</p>'}
@@ -106,6 +107,41 @@ function abrir(e) {
     <form method="dialog" class="pe"><button>Fechar</button></form>`);
 }
 
+function criar(alvo) {
+  const op = (o, s) => Object.entries(o).map(([k, n]) => `<option value="${k}"${k === s ? ' selected' : ''}>${n}</option>`).join('');
+  const d = janela(`<h2 id="j-t">Nova empresa</h2><form id="f-nova" autocomplete="off">
+    <label class="campo" for="n-nome">Nome da empresa</label><input id="n-nome" maxlength="120" required>
+    <label class="campo" for="n-resp">Responsável</label><input id="n-resp" maxlength="120" required>
+    <label class="campo" for="n-fone">WhatsApp (opcional)</label><input id="n-fone" type="tel" maxlength="20">
+    <label class="campo" for="n-email">E-mail (opcional)</label><input id="n-email" type="email" maxlength="120">
+    <fieldset class="ramos"><legend>Ramos</legend>${Object.entries(RAMOS_PLANO).map(([k, n]) => `<label><input type="checkbox" name="ramo" value="${k}">${n}</label>`).join('')}</fieldset>
+    <label class="campo" for="n-plano">Plano</label><select id="n-plano">${op(PLANOS, 'patrimonio')}</select>
+    <label class="campo" for="n-dias">Validade</label><select id="n-dias"><option value="30">30 dias</option><option value="90">90 dias</option><option value="365" selected>1 ano</option><option value="">Sem validade</option></select>
+    <label class="opcao"><input type="checkbox" id="n-teste">Empresa de teste</label>
+    <p id="erro-nova" role="alert"></p>
+    <div class="pe"><button class="principal" id="b-criar">Criar</button><button type="button" id="b-desiste">Cancelar</button></div></form>`);
+  $('#b-desiste', d).addEventListener('click', () => d.close());
+  $('#f-nova', d).addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const b = $('#b-criar', d);
+    if (b.disabled) return;
+    const v = (id) => $(id, d).value;
+    try {
+      const p = novaEmpresa({
+        nome: v('#n-nome'), responsavel: v('#n-resp'), whatsapp: v('#n-fone'), email: v('#n-email'), plano: v('#n-plano'), dias: v('#n-dias'),
+        ramos: [...d.querySelectorAll('[name=ramo]:checked')].map((x) => x.value), teste: $('#n-teste', d).checked,
+      }, lista, hoje);
+      b.disabled = true;
+      $('#erro-nova', d).textContent = '';
+      await gravar('fn_empresa_criar', p);
+      d.close();
+      filtro = 'todas';
+      avisar(`${p.p_nome} criada.`);
+    } catch (x) { $('#erro-nova', d).textContent = x.message; b.disabled = false; return; }
+    try { await buscar(); pintar(alvo); } catch { avisar('Empresa criada. Atualize para ver a lista.'); }
+  });
+}
+
 function definirMassa(e, alvo) {
   const dona = (r) => lista.find((x) => x.massa === r && x.id !== e.id);
   janela(`<h2 id="j-t">Matriz de massa</h2><p>${esc(e.nome)}</p><form method="dialog"><label class="campo" for="ramo">Ramo</label>
@@ -151,7 +187,7 @@ export function acaoEmpresas(alvo, el) {
     marcadas[el.checked ? 'add' : 'delete'](el.value);
     pintar(alvo);
     $(`input[value="${el.value}"]`, alvo)?.focus();
-  } else if (a === 'filtro') { filtro = p; marcadas.clear(); pintar(alvo); } else if (a === 'todas') {
+  } else if (a === 'nova') criar(alvo); else if (a === 'filtro') { filtro = p; marcadas.clear(); pintar(alvo); } else if (a === 'todas') {
     const l = lista.filter((x) => passa(x, filtro, hoje));
     const tudo = l.every((x) => marcadas.has(x.id));
     marcadas = new Set(tudo ? [] : l.map((x) => x.id));

@@ -1,4 +1,4 @@
-// VERSÃO: v1.1.0 (27/12/2026)
+// VERSÃO: v1.2.0 (28/12/2026)
 // Regras de Empresas. Módulo puro, com testes.
 import { somaDias } from './sessoes.js';
 
@@ -6,6 +6,24 @@ export const FILTROS = { todas: 'Todas', vencidas: 'Vencidas', vencendo: 'A venc
 
 // Matriz de massa: a empresa de teste de onde saem as cópias de cada ramo.
 export const RAMOS = { imoveis: 'Imóveis', familia: 'Família', agro: 'Agro', pecuaria: 'Pecuária', investimentos: 'Investimentos', obras: 'Obras' };
+
+export const RAMOS_PLANO = { ...RAMOS, comercial: 'Comercial' };
+export const PLANOS = { essencial: 'Essencial', plus: 'Plus', patrimonio: 'Patrimônio', Premium: 'Premium' };
+
+// Formulário de empresa nova → parâmetros do banco. Lança o erro que a tela mostra.
+export function novaEmpresa(f, existentes, hoje) {
+  const nome = f.nome.trim();
+  if (!nome) throw new Error('Informe o nome da empresa.');
+  if (existentes.some((e) => e.nome.trim().toLowerCase() === nome.toLowerCase())) throw new Error('Já existe uma empresa com esse nome.');
+  if (!f.responsavel.trim()) throw new Error('Informe o responsável.');
+  if (!f.ramos.length) throw new Error('Escolha pelo menos um ramo.');
+  const fone = f.whatsapp.trim();
+  if (fone && fone.replace(/\D/g, '').length < 10) throw new Error('WhatsApp incompleto. Use DDD e número.');
+  return {
+    p_nome: nome, p_responsavel: f.responsavel.trim(), p_plano: f.plano, p_expira: f.dias ? somaDias(hoje, Number(f.dias)) : null,
+    p_ramos: f.ramos, p_whatsapp: fone || null, p_email: f.email.trim() || null, p_teste: f.teste,
+  };
+}
 
 export function situacao(e, hoje) {
   if (!e.licenca) return { nome: 'Sem licença', tom: 'neutro' };

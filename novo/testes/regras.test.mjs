@@ -144,3 +144,15 @@ test('empresas: situação, filtro e plano de cada ação', () => {
 test('matriz de massa não vira cliente', () => {
   assert.equal(E.planejar('cliente', [{ id: 'a', teste: true, massa: 'agro' }], '2026-12-27')[0].pula, 'é matriz de massa');
 });
+
+test('empresa nova: valida e monta os parâmetros', () => {
+  const f = { nome: ' Casa Lima ', responsavel: 'Dona Lima', whatsapp: '', email: '', plano: 'patrimonio', dias: '30', ramos: ['investimentos'], teste: false };
+  const p = E.novaEmpresa(f, [], '2026-12-28');
+  assert.equal(p.p_nome, 'Casa Lima');
+  assert.equal(p.p_expira, '2027-01-27');
+  assert.equal(p.p_whatsapp, null);
+  assert.equal(E.novaEmpresa({ ...f, dias: '' }, [], '2026-12-28').p_expira, null);
+  assert.throws(() => E.novaEmpresa({ ...f, ramos: [] }, [], '2026-12-28'), /ramo/);
+  assert.throws(() => E.novaEmpresa({ ...f, whatsapp: '9999' }, [], '2026-12-28'), /WhatsApp/);
+  assert.throws(() => E.novaEmpresa(f, [{ nome: 'casa lima' }], '2026-12-28'), /Já existe/);
+});
