@@ -5,6 +5,7 @@ import { montarSessoes, naSemana, porFuncao, resumo, segundaDe, semanas } from '
 import { contaPessoa, meusCadastros, motivoFora } from '../js/pessoas.js';
 import * as A from '../js/acessos.js';
 import * as P from '../js/planos.js';
+import * as D from '../js/demandas.js';
 import { montarAtencao } from '../js/atencao.js';
 import { alvosDaLeitura, maisAbertas, noFiltro, nomeDaTela, porEmpresa } from '../js/navegacao.js';
 
@@ -246,4 +247,37 @@ test('planos: o que vai para o banco', () => {
   assert.equal(P.chamada(c.colunas.admin, f, { on: false })[0], 'fn_definir_perfil_funcionalidade');
   assert.equal(P.texto({ on: true, lim: 9999, av: null }, f), 'Sem limite');
   assert.match(P.alerta(c.colunas.plus, f), /preço/);
+});
+
+const emps = new Map([['r', { id: 'r', nome: 'Raiz X', matriz: true }], ['a', { id: 'a', nome: 'Empresa A' }], ['t', { id: 't', nome: 'Empresa T', teste: true }]]);
+const dem = (x) => ({ id: '1', cliente_id: 'a', cliente_nome: 'Empresa A', origem: 'manual', ...x });
+
+test('demandas: o que vem de cliente se separa do que é sobre ele e do interno', () => {
+  const g = (x, m = {}) => D.classificar(dem(x), { empresas: emps, ...m });
+  const autores = (nome, equipe) => ({ autores: new Map([['1', { nome, equipe }]]) });
+  assert.equal(g({}, autores('Ana', false)).como, 'Pedido de Ana pelo app');
+  assert.equal(g({ origem: 'bot' }).grupo, 'cliente');
+  assert.equal(g({}, autores('Caio', true)).grupo, 'sobre');
+  assert.equal(g({ origem: 'claude' }).grupo, 'sobre');
+  assert.equal(g({ origem: 'documento' }).grupo, 'sobre');
+  assert.equal(g({ cliente_id: 'r', cliente_nome: 'Raiz X' }).grupo, 'raiz');
+  assert.deepEqual([g({ cliente_id: 'r', cliente_nome: 'Raiz X', origem: 'automacao' }, { documentos: new Map([['1', 'Empresa A']]) })].map((x) => [x.grupo, x.empresa]), [['cliente', 'Empresa A']]);
+  assert.equal(g({ cliente_id: 'r', cliente_nome: 'Raiz X', origem: 'automacao' }, { documentos: new Map([['1', 'Raiz X']]) }).grupo, 'raiz');
+  assert.equal(g({ cliente_id: 't', cliente_nome: 'Empresa T' }).grupo, 'raiz');
+});
+
+test('demandas: autor, ordem, filtro e prazo', () => {
+  const pessoas = [{ nome: 'Caio', nome_empresa: 'Empresa A', perfil: 'master' }, { nome: 'Ana', nome_empresa: 'Empresa A', perfil: 'admin' }];
+  const h = (p) => [{ acao: 'nota', pessoa: 'Outro' }, { acao: 'criar', pessoa: p }];
+  assert.deepEqual([D.autorDe(h('Caio'), 'Empresa A', pessoas).equipe, D.autorDe(h('Ana'), 'Empresa A', pessoas).equipe, D.autorDe(h('Ana'), 'Empresa A', pessoas, ['ANA']).equipe], [true, false, true]);
+  assert.equal(D.autorDe([], 'Empresa A', pessoas), null);
+  const l = [{ id: 'x', titulo: 'Um', atualizado_em: '2026-03-02', de: { grupo: 'raiz', empresa: '' }, subtipo: 'produto', situacao: 'sem_prazo' }, { id: 'y', titulo: 'Dois', atualizado_em: '2026-03-01', de: { grupo: 'cliente', empresa: 'Empresa A' }, subtipo: 'suporte', situacao: 'atrasada' }];
+  assert.deepEqual(D.ordenar(l).map((d) => d.id), ['y', 'x']);
+  const f = { origem: 'todas', tipo: '', situacao: 'abertas', busca: '' };
+  assert.equal(l.filter((d) => D.passa(d, { ...f, busca: 'empresa a' })).length, 1);
+  assert.equal(l.filter((d) => D.passa(d, { ...f, situacao: 'atrasada', origem: 'cliente' })).length, 1);
+  const agora = new Date('2026-03-10T12:00:00Z');
+  assert.equal(D.prazo({ sla_resolucao_ate: '2026-03-05T12:00:00Z' }, agora).texto, 'Prazo venceu há 5 dias');
+  assert.equal(D.prazo({ sla_resolucao_ate: '2026-03-10T13:00:00Z' }, agora).texto, 'Vence em 1 hora');
+  assert.deepEqual(D.paragrafos('[10/03/2026] A. [11/03/2026] B'), ['[10/03/2026] A.', '[11/03/2026] B']);
 });

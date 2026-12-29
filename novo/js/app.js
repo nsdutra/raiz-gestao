@@ -1,4 +1,4 @@
-// VERSÃO: v1.4.0 (28/12/2026)
+// VERSÃO: v1.5.0 (29/12/2026)
 import { cliente, entrar, quemSou, sair } from './banco.js';
 import { esquecer } from './uso-dados.js';
 import { levarAoClaude, telaHoje } from './telas/hoje.js';
@@ -6,10 +6,11 @@ import { acaoUso, telaUso } from './telas/uso.js';
 import { acaoEmpresas, telaEmpresas } from './telas/empresas.js';
 import { acaoPessoas, telaPessoas } from './telas/pessoas.js';
 import { acaoPlanos, telaPlanos } from './telas/planos.js';
+import { acaoDemandas, telaDemandas } from './telas/demandas.js';
 import { $ } from './ui.js';
 
-const TELAS = { hoje: telaHoje, uso: telaUso, empresas: telaEmpresas, pessoas: telaPessoas, planos: telaPlanos };
-const ACOES = { empresas: acaoEmpresas, pessoas: acaoPessoas, planos: acaoPlanos };
+const TELAS = { hoje: telaHoje, uso: telaUso, empresas: telaEmpresas, pessoas: telaPessoas, planos: telaPlanos, demandas: telaDemandas };
+const ACOES = { empresas: acaoEmpresas, pessoas: acaoPessoas, planos: acaoPlanos, demandas: acaoDemandas };
 const agir = (el) => (ACOES[telaAtual()] ?? acaoUso)($('#tela'), el);
 let eu = null;
 let vez = 0;

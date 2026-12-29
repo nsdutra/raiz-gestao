@@ -1,4 +1,4 @@
-/* VERSÃO: v1.9.0 (28/12/2026) */
+/* VERSÃO: v1.10.0 (29/12/2026) */
 /* Identidade Café e cobre. Feita para ler no sol: fundo claro, texto quase preto,
    etiquetas cheias. Dourado não entra aqui, é exclusivo da Raiz IA. */
 :root {
@@ -157,10 +157,27 @@ form.copia .so-nova { display: none; }
 .grupo { margin: 16px 0 2px; display: flex; align-items: center; } .grupo button { margin-left: auto; }
 .linha-t { display: flex; align-items: flex-start; gap: 10px; border-bottom: 1px solid #e3d8cc; } .linha-t > input { margin-top: 10px; } .linha-t details { flex: 1; } .linha-t summary { text-decoration: none; color: var(--tinta); }
 
+/* demandas: o que vem de cliente tem selo cheio, faixa e fundo próprios. Só ele usa essa combinação. */
+.caixa-cliente { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding: 14px 16px; border: 2px solid var(--cobre); border-radius: 14px; background: #ffefe0; } .caixa-cliente > div { flex: 1; } .caixa-cliente b { font-size: 16.5px; }
+.sem-cliente { margin-top: 14px; color: var(--verde); font-weight: 600; }
+.selo { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 6px; padding: 2px 9px; border: 2px solid transparent; white-space: nowrap; }
+.selo.cliente { background: var(--cobre); color: #fff; letter-spacing: .04em; } .selo.sobre { border-color: var(--cobre); color: var(--cobre); background: var(--fundo); } .selo.interna { background: var(--suave); color: var(--apoio); }
+.origem { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; margin: 0; } .origem + small { display: block; margin-top: 2px; } .selo-emp { font-size: 15px; }
+.miudas button { min-height: 40px; padding: 0 12px; font-size: 13.5px; }
+.grupo-d { display: flex; align-items: baseline; gap: 8px; margin: 28px 0 8px; } .grupo-d b { font-size: 15px; color: var(--apoio); } .grupo-d.cliente { color: var(--cobre); }
+.demanda { border-bottom: 1px solid var(--linha); padding: 12px 0; } .demanda .nome { width: 100%; font-size: 15px; overflow-wrap: anywhere; } .demanda .nome small { display: block; font-weight: 400; line-height: 1.35; margin-top: 2px; }
+.demanda.do-cliente { border-left: 6px solid var(--cobre); background: #ffefe0; padding: 12px 12px 12px 14px; } .demanda.sobre-cliente { border-left: 3px solid var(--cobre); padding-left: 12px; }
+.linha-d { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+@media (max-width: 600px) { .linha-d { grid-template-columns: 1fr; gap: 6px; } .linha-d .etiqueta { justify-self: start; } }
+.teste label { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid #e3d8cc; font-size: 14px; overflow-wrap: anywhere; } .teste label > span { flex: 1; }
+.topo-ficha h2 { margin-top: 8px; overflow-wrap: anywhere; } .topo-ficha.do-cliente { background: #ffefe0; border-left: 6px solid var(--cobre); margin: -22px -22px 12px; padding: 18px 22px 14px; }
+textarea { width: 100%; font: inherit; color: inherit; padding: 10px 12px; border: 1px solid var(--linha); border-radius: 10px; background: #fff; resize: vertical; }
+dialog p, dialog li { overflow-wrap: anywhere; } .historia { margin-top: 14px; }
+
 @media (max-width: 860px) {
   .duas { grid-template-columns: minmax(0, 1fr); }
   nav { position: fixed; inset: auto 0 0; margin: 0; gap: 0; background: var(--fundo); border-top: 1px solid var(--linha); padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); z-index: 5; }
-  nav button { flex: 1; flex-direction: column; justify-content: center; gap: 1px; font-size: 12px; min-height: 48px; }
+  nav button { flex: 1 1 auto; flex-direction: column; justify-content: center; gap: 1px; font-size: 11.5px; min-height: 48px; padding: 0 4px; }
   header a { font-size: 13px; }
   .lote { bottom: 78px; }
   #tela { padding-top: 22px; padding-bottom: 120px; }

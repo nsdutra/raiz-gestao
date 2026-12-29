@@ -1,4 +1,4 @@
-// VERSÃO: v1.10.0 (28/12/2026)
+// VERSÃO: v1.11.0 (29/12/2026)
 // Única porta para o banco. Leitura e gravação têm listas fechadas e separadas.
 // A chave abaixo é pública por desenho: quem protege os dados são as travas do banco.
 const URL_BANCO = 'https://oduwpttbbemypiypjsux.supabase.co';
@@ -13,9 +13,13 @@ const LEITURAS = new Set([
   'fn_funcoes_mais_usadas_app', 'fn_lista_pessoas', 'fn_planos_perfis_painel',
 ]);
 
+// Leituras que já existiam para o app e o robô e vivem no esquema público.
+const LEITURAS_PUBLICAS = new Set(['fn_demandas_listar', 'fn_demanda_detalhe', 'fn_suporte_painel']);
+
 export async function ler(funcao, parametros = {}) {
-  if (!LEITURAS.has(funcao)) throw new Error(`Função não liberada no console: ${funcao}`);
-  const { data, error } = await cliente.schema('gestao').rpc(funcao, parametros);
+  const publica = LEITURAS_PUBLICAS.has(funcao);
+  if (!publica && !LEITURAS.has(funcao)) throw new Error(`Função não liberada no console: ${funcao}`);
+  const { data, error } = await cliente.schema(publica ? 'public' : 'gestao').rpc(funcao, parametros);
   if (error) throw new Error(error.message);
   return data ?? [];
 }
@@ -25,6 +29,7 @@ const GRAVACOES = {
   fn_gestao_licenca_ajustar: 'public', fn_apagar_empresa_completa: 'public', fn_empresa_teste_definir: 'gestao',
   fn_massa_matriz_definir: 'gestao', fn_empresa_criar: 'gestao', fn_empresa_copiar: 'gestao', fn_link_antigo_trocar: 'gestao',
   fn_pessoa_login_ajustar: 'gestao', fn_plano_funcionalidade_definir: 'gestao', fn_definir_perfil_funcionalidade: 'gestao',
+  fn_demanda_criar: 'public', fn_demanda_atualizar: 'public', fn_demanda_responder: 'public', fn_demanda_encerrar: 'public', fn_demanda_reabrir: 'public', fn_demanda_teste_tratar: 'public',
 };
 
 export async function gravar(funcao, parametros) {
