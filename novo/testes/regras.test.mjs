@@ -281,3 +281,25 @@ test('demandas: autor, ordem, filtro e prazo', () => {
   assert.equal(D.prazo({ sla_resolucao_ate: '2026-03-10T13:00:00Z' }, agora).texto, 'Vence em 1 hora');
   assert.deepEqual(D.paragrafos('[10/03/2026] A. [11/03/2026] B'), ['[10/03/2026] A.', '[11/03/2026] B']);
 });
+
+const RG = await import('../js/regras.js');
+test('regras: rascunho guarda só o que mudou e some quando volta', () => {
+  const m = new Map();
+  const a = { codigo: 'x', nome: 'Aviso', ligado: true, gravidade: 'atencao', dias: 7 };
+  RG.mudar(m, 'alerta', a, 'ligado', false);
+  RG.mudar(m, 'alerta', a, 'dias', 10);
+  assert.deepEqual(m.get('alerta|x'), { ligado: false, dias: 10 });
+  assert.deepEqual(RG.diferencas(a, m.get('alerta|x')), ['Ligado → Desligado', '7 dias antes → 10 dias antes']);
+  RG.mudar(m, 'alerta', a, 'ligado', true);
+  RG.mudar(m, 'alerta', a, 'dias', 7);
+  assert.equal(m.size, 0);
+});
+test('regras: grupos, busca sem acento e dias', () => {
+  const r = (codigo, nome, acao, modos) => ({ codigo, nome, acao, modos });
+  const g = RG.porGrupo([r('A', 'Certeza', 'dar_baixa', ['sugerir']), r('B', 'Dicionário · Escola', 'sugerir_categoria', ['sugerir']), r('C', 'Saldo', 'ignorar', []), r('D', 'Seguro', 'sugerir_categoria', ['sugerir'])]);
+  assert.deepEqual(g.map(([n, l]) => n + l.length), ['Baixas e vínculos1', 'Sugestão de categoria1', 'Dicionário do cartão1', 'Fixas no sistema1']);
+  assert.ok(RG.contem({ nome: 'Condomínio', codigo: 'R08' }, 'condominio'));
+  assert.equal(RG.diasValidos('0'), 0);
+  assert.equal(RG.diasValidos('-1'), null);
+  assert.equal(RG.diasValidos(''), null);
+});
