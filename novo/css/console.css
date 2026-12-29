@@ -1,4 +1,4 @@
-/* VERSÃO: v1.8.0 (28/12/2026) */
+/* VERSÃO: v1.9.0 (28/12/2026) */
 /* Identidade Café e cobre. Feita para ler no sol: fundo claro, texto quase preto,
    etiquetas cheias. Dourado não entra aqui, é exclusivo da Raiz IA. */
 :root {
@@ -128,6 +128,35 @@ form.copia .so-nova { display: none; }
 .pe { position: sticky; bottom: -22px; background: var(--fundo); display: flex; gap: 10px; padding: 14px 0 22px; }
 #aviso { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--cafe); color: #fff; border-radius: 12px; padding: 12px 18px; width: max-content; max-width: calc(100vw - 32px); z-index: 9; }
 
+/* comparação de planos e perfis: a tabela rola por dentro para o cabeçalho e a primeira coluna ficarem à vista */
+.escolhas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.escolhas button { text-align: left; min-height: 58px; padding: 8px 14px; line-height: 1.25; }
+.escolhas small { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barra-f { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 12px; align-items: center; }
+.barra-f input[type=search] { flex: 1 1 190px; width: auto; }
+.quadro { overflow: auto; max-height: calc(100dvh - 150px); border: 1px solid var(--linha); border-radius: 12px; background: #fff; overscroll-behavior-x: contain; }
+.quadro table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.quadro th, .quadro td { border-bottom: 1px solid #e3d8cc; padding: 6px; text-align: center; font-size: 13.5px; }
+.quadro thead th { position: sticky; top: 0; z-index: 2; background: var(--cafe); color: #fff; min-width: 92px; padding: 9px 6px; font-weight: 600; line-height: 1.2; vertical-align: bottom; }
+.quadro thead th.perfil { background: #6b4a37; }
+.quadro thead small { color: var(--suave); font-weight: 400; display: block; font-size: 11.5px; }
+.quadro th:first-child { position: sticky; left: 0; z-index: 1; text-align: left; background: #fff; width: 34%; min-width: 132px; max-width: 420px; padding-left: 12px; font-weight: 500; line-height: 1.25; border-right: 1px solid #e3d8cc; }
+.quadro thead th:first-child { z-index: 3; background: var(--cafe); }
+.quadro .nome { font-weight: 500; font-size: inherit; display: inline; }
+.quadro tr.tema th { background: var(--suave); border-right: 0; padding: 0; } .quadro tr.tema td { background: var(--suave); padding: 0; }
+.quadro tr.tema button { border: 0; background: none; width: 100%; text-align: left; display: flex; gap: 8px; align-items: center; padding: 0 12px; font-size: 14.5px; }
+.quadro tr.tema b { color: var(--apoio); font-weight: 600; }
+.quadro tr.dif .nome::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--cobre); margin-right: 6px; }
+.lig { width: 100%; min-width: 76px; padding: 0 4px; border-color: transparent; background: none; font-size: 13.5px; }
+.lig.on { color: var(--verde); } .lig.off { color: var(--apoio); font-weight: 400; }
+.quadro input { min-height: 44px; min-width: 78px; padding: 0 6px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.quadro input.aviso { min-height: 34px; font-weight: 400; font-size: 12.5px; margin-top: 4px; color: var(--apoio); }
+.quadro td.mudou { background: #ffe9c9; } .quadro td.mudou .lig, .quadro td.mudou input { border-color: var(--cobre); background: #fff; }
+.quadro td input.erro.aviso { border: 2px solid var(--vermelho); } .ruim { color: var(--vermelho); } .cuidado { color: var(--cobre); }
+.op { display: flex; gap: 12px; align-items: center; min-height: 46px; border-bottom: 1px solid #e3d8cc; } .op small { display: block; line-height: 1.2; }
+.grupo { margin: 16px 0 2px; display: flex; align-items: center; } .grupo button { margin-left: auto; }
+.linha-t { display: flex; align-items: flex-start; gap: 10px; border-bottom: 1px solid #e3d8cc; } .linha-t > input { margin-top: 10px; } .linha-t details { flex: 1; } .linha-t summary { text-decoration: none; color: var(--tinta); }
+
 @media (max-width: 860px) {
   .duas { grid-template-columns: minmax(0, 1fr); }
   nav { position: fixed; inset: auto 0 0; margin: 0; gap: 0; background: var(--fundo); border-top: 1px solid var(--linha); padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); z-index: 5; }
@@ -146,3 +175,12 @@ form.copia .so-nova { display: none; }
   .cel { width: 100%; }
 }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+@media (max-width: 560px) {
+  .quadro { max-height: calc(100dvh - 190px); }
+  .quadro th, .quadro td { padding: 5px 2px; }
+  .quadro th:first-child { min-width: 104px; width: 104px; padding-left: 8px; font-size: 13px; overflow-wrap: anywhere; }
+  .quadro thead th { min-width: 60px; font-size: 12px; padding: 8px 2px; } .quadro thead small { font-size: 10.5px; }
+  .quadro input { min-width: 56px; padding: 0 1px; font-size: 14px; } .quadro input::placeholder { font-size: 11px; }
+  .lig { min-width: 56px; font-size: 16px; } .lig span { display: none; }
+  .quadro tr.tema button { padding: 0 8px; font-size: 13.5px; }
+}

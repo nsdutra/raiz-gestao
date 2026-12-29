@@ -1,4 +1,4 @@
-// VERSÃO: v1.8.0 (28/12/2026)
+// VERSÃO: v1.9.0 (28/12/2026)
 // Única porta para o banco. Leitura e gravação têm listas fechadas e separadas.
 // A chave abaixo é pública por desenho: quem protege os dados são as travas do banco.
 const URL_BANCO = 'https://oduwpttbbemypiypjsux.supabase.co';
@@ -10,7 +10,7 @@ export const cliente = window.supabase.createClient(URL_BANCO, CHAVE_PUBLICA);
 const LEITURAS = new Set([
   'fn_cockpit_atencao', 'fn_ia_saude_painel', 'fn_empresas_em_limite', 'fn_saude_erros_agrupados',
   'fn_adocao_pessoas', 'fn_atividade_detalhe', 'fn_empresas_painel',
-  'fn_funcoes_mais_usadas_app', 'fn_lista_pessoas',
+  'fn_funcoes_mais_usadas_app', 'fn_lista_pessoas', 'fn_planos_perfis_painel',
 ]);
 
 export async function ler(funcao, parametros = {}) {
@@ -24,7 +24,7 @@ export async function ler(funcao, parametros = {}) {
 const GRAVACOES = {
   fn_gestao_licenca_ajustar: 'public', fn_apagar_empresa_completa: 'public', fn_empresa_teste_definir: 'gestao',
   fn_massa_matriz_definir: 'gestao', fn_empresa_criar: 'gestao', fn_empresa_copiar: 'gestao',
-  fn_pessoa_login_ajustar: 'gestao',
+  fn_pessoa_login_ajustar: 'gestao', fn_plano_funcionalidade_definir: 'gestao', fn_definir_perfil_funcionalidade: 'gestao',
 };
 
 export async function gravar(funcao, parametros) {

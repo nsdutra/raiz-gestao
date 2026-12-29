@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { montarSessoes, naSemana, porFuncao, resumo, segundaDe, semanas } from '../js/sessoes.js';
 import { contaPessoa, meusCadastros, motivoFora } from '../js/pessoas.js';
 import * as A from '../js/acessos.js';
+import * as P from '../js/planos.js';
 import { montarAtencao } from '../js/atencao.js';
 import { alvosDaLeitura, maisAbertas, noFiltro, nomeDaTela, porEmpresa } from '../js/navegacao.js';
 
@@ -199,4 +200,44 @@ test('acessos: o que conferir, filtro, busca e ações', () => {
   assert.deepEqual(A.acoes({ ...b, perfil: 'master' }, 'eu'), []);
   assert.deepEqual(A.acoes({ ...b, login_id: null }, 'eu'), ['ligar']);
   assert.ok(A.ultimoAdmin([b], b) && !A.ultimoAdmin([b, { ...b, pessoa_id: '2', login_id: 'l2' }], b));
+});
+
+const catalogo = () => P.montar({
+  planos: [{ codigo: 'plus', nome: 'Plus', empresas: 4 }, { codigo: 'novo', nome: 'Plano novo', empresas: 0 }],
+  perfis: [{ codigo: 'admin', escopo: 'empresa', pessoas: 2 }, { codigo: 'master', escopo: 'plataforma', pessoas: 1 }], categorias: [],
+  funcoes: [{ codigo: 'cofre.ativos.criar', nome: 'Novo ativo', area: 'cofre', planos: { plus: { lim: 50, av: 40, cat: 'k', ups: null } }, perfis: ['admin'] },
+    { codigo: 'x.y', nome: 'Nova', area: null, planos: { novo: { lim: null, av: null, cat: null, ups: null } }, perfis: [] },
+    { codigo: 'ativos.membros.criar', nome: 'Animal', area: 'cofre', planos: { plus: { lim: 9999, av: null, cat: null, ups: null } }, perfis: ['admin'] }],
+});
+
+test('planos: colunas, temas e o que conferir', () => {
+  const c = catalogo();
+  assert.deepEqual(c.ordem, ['plus', 'admin', 'novo', 'master']);
+  assert.equal(c.colunas.master.pode, false);
+  const [ativo, nova, animal] = c.funcoes;
+  assert.deepEqual([ativo.tema, nova.tema, animal.semValor, ativo.semValor], ['Limites de uso', 'Equipe Raiz e sistema', 9999, null]);
+  assert.ok(!P.conferir(nova) && !P.conferir(ativo) && P.conferir({ ...ativo, perfis: new Set() }) && P.conferir({ ...ativo, planos: {} }));
+  const est = (col, f) => P.original(col, f);
+  assert.ok(P.difere(ativo, [c.colunas.plus, c.colunas.novo], est) && !P.difere(ativo, [c.colunas.plus, c.colunas.admin], est));
+});
+
+test('planos: digitar o limite', () => {
+  const x = { on: true, lim: 50, av: 40, cat: 'k', ups: null };
+  assert.deepEqual(P.novoLimite(x, '100', null), { ...x, lim: 100, av: 80 });
+  assert.deepEqual(P.novoLimite(x, '', 9999), { ...x, lim: 9999, av: null });
+  assert.equal(P.novoLimite(x, '0', null).on, false);
+  assert.equal(P.novoLimite({ ...x, lim: 9999, av: null }, '10', 9999).av, null);
+  assert.ok(P.invalido({ ...x, av: 60 }) && !P.invalido(x) && P.mesmo({ ...x }, x) && !P.mesmo({ ...x, ups: 'novo' }, x));
+  assert.deepEqual(P.alternar(P.alternar(x, x), x), x);
+});
+
+test('planos: o que vai para o banco', () => {
+  const c = catalogo();
+  const [f] = c.funcoes;
+  const [fn, p] = P.chamada(c.colunas.plus, f, { on: true, lim: 60, av: 50, cat: 'k', ups: null });
+  assert.equal(fn, 'fn_plano_funcionalidade_definir');
+  assert.deepEqual([p.p_limite, p.p_limite_aviso, p.p_plano_sugerido], [60, 50, '']);
+  assert.equal(P.chamada(c.colunas.admin, f, { on: false })[0], 'fn_definir_perfil_funcionalidade');
+  assert.equal(P.texto({ on: true, lim: 9999, av: null }, f), 'Sem limite');
+  assert.match(P.alerta(c.colunas.plus, f), /preço/);
 });
