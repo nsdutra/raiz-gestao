@@ -1,4 +1,4 @@
-// VERSÃO: v1.3.0 (28/12/2026)
+// VERSÃO: v1.4.0 (28/12/2026)
 // Regras de Empresas. Módulo puro, com testes.
 import { somaDias } from './sessoes.js';
 
@@ -10,6 +10,10 @@ export const RAMOS = { imoveis: 'Imóveis', familia: 'Família', agro: 'Agro', p
 export const RAMOS_PLANO = { ...RAMOS, comercial: 'Comercial' };
 export const PLANOS = { essencial: 'Essencial', plus: 'Plus', patrimonio: 'Patrimônio', Premium: 'Premium' };
 
+// Massas oferecidas em "Começar com". Uma matriz pode servir a mais de um ramo.
+export const massas = (empresas) => empresas.filter((e) => e.massa)
+  .flatMap((e) => [e.massa, ...(e.massa_tambem || [])].map((ramo) => ({ valor: `${e.id}|${ramo}`, nome: `Massa de ${RAMOS[ramo]} (${e.nome})` })));
+
 // Formulário de empresa nova → parâmetros do banco. Lança o erro que a tela mostra.
 export function novaEmpresa(f, existentes, hoje) {
   const nome = f.nome.trim();
@@ -17,7 +21,10 @@ export function novaEmpresa(f, existentes, hoje) {
   if (existentes.some((e) => e.nome.trim().toLowerCase() === nome.toLowerCase())) throw new Error('Já existe uma empresa com esse nome.');
   if (!f.responsavel.trim()) throw new Error('Informe o responsável.');
   const expira = f.dias ? somaDias(hoje, Number(f.dias)) : null;
-  if (f.matriz) return { p_matriz: f.matriz, p_nome: nome, p_responsavel: f.responsavel.trim(), p_expira: expira };
+  if (f.matriz) {
+    const [matriz, ramo] = f.matriz.split('|');
+    return { p_matriz: matriz, p_nome: nome, p_responsavel: f.responsavel.trim(), p_expira: expira, p_ramo: ramo };
+  }
   if (!f.ramos.length) throw new Error('Escolha pelo menos um ramo.');
   const fone = f.whatsapp.trim();
   if (fone && fone.replace(/\D/g, '').length < 10) throw new Error('WhatsApp incompleto. Use DDD e número.');

@@ -1,4 +1,4 @@
-// VERSÃO: v1.9.0 (28/12/2026)
+// VERSÃO: v1.10.0 (28/12/2026)
 // Única porta para o banco. Leitura e gravação têm listas fechadas e separadas.
 // A chave abaixo é pública por desenho: quem protege os dados são as travas do banco.
 const URL_BANCO = 'https://oduwpttbbemypiypjsux.supabase.co';
@@ -9,7 +9,7 @@ export const cliente = window.supabase.createClient(URL_BANCO, CHAVE_PUBLICA);
 // Lista fechada: função fora daqui não é chamada, mesmo por engano.
 const LEITURAS = new Set([
   'fn_cockpit_atencao', 'fn_ia_saude_painel', 'fn_empresas_em_limite', 'fn_saude_erros_agrupados',
-  'fn_adocao_pessoas', 'fn_atividade_detalhe', 'fn_empresas_painel',
+  'fn_adocao_pessoas', 'fn_atividade_detalhe', 'fn_empresas_painel', 'fn_links_antigos',
   'fn_funcoes_mais_usadas_app', 'fn_lista_pessoas', 'fn_planos_perfis_painel',
 ]);
 
@@ -23,7 +23,7 @@ export async function ler(funcao, parametros = {}) {
 // Função de gravação e o esquema onde ela vive. Todas conferem o master e registram quem fez.
 const GRAVACOES = {
   fn_gestao_licenca_ajustar: 'public', fn_apagar_empresa_completa: 'public', fn_empresa_teste_definir: 'gestao',
-  fn_massa_matriz_definir: 'gestao', fn_empresa_criar: 'gestao', fn_empresa_copiar: 'gestao',
+  fn_massa_matriz_definir: 'gestao', fn_empresa_criar: 'gestao', fn_empresa_copiar: 'gestao', fn_link_antigo_trocar: 'gestao',
   fn_pessoa_login_ajustar: 'gestao', fn_plano_funcionalidade_definir: 'gestao', fn_definir_perfil_funcionalidade: 'gestao',
 };
 
@@ -48,6 +48,23 @@ export async function copiarArquivos(lista) {
   for (const x of lista) {
     const { error } = await cliente.storage.from(x.bucket).copy(x.de, x.para);
     if (error) falhas += 1;
+  }
+  return falhas;
+}
+
+// Links antigos param de abrir quando o arquivo muda de lugar. Só apaga o antigo depois que o cadastro aponta para o novo.
+export async function trocarLinksAntigos(lista, aoAndar) {
+  const pasta = cliente.storage.from('contratos-documentos');
+  let falhas = 0;
+  for (const [i, x] of lista.entries()) {
+    aoAndar(i + 1);
+    try {
+      const { error } = await pasta.copy(x.de, x.para);
+      if (error && !/exist/i.test(error.message)) throw error;
+      await gravar('fn_link_antigo_trocar', { p_de: x.de });
+      const { data, error: e2 } = await pasta.remove([x.de]);
+      if (e2 || !data?.length) throw e2 || new Error('O arquivo antigo não foi apagado.');
+    } catch { falhas += 1; }
   }
   return falhas;
 }

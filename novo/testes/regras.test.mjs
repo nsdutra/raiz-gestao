@@ -161,8 +161,14 @@ test('empresa nova: valida e monta os parâmetros', () => {
 });
 
 test('empresa copiada da matriz não pede ramo nem plano', () => {
-  const p = E.novaEmpresa({ matriz: 'm1', nome: 'Demo', responsavel: 'Ana', dias: '', ramos: [], whatsapp: '', email: '' }, [], '2026-12-28');
-  assert.deepEqual(p, { p_matriz: 'm1', p_nome: 'Demo', p_responsavel: 'Ana', p_expira: null });
+  const p = E.novaEmpresa({ matriz: 'm1|familia', nome: 'Demo', responsavel: 'Ana', dias: '', ramos: [], whatsapp: '', email: '' }, [], '2026-12-28');
+  assert.deepEqual(p, { p_matriz: 'm1', p_nome: 'Demo', p_responsavel: 'Ana', p_expira: null, p_ramo: 'familia' });
+});
+
+test('uma matriz pode oferecer duas massas', () => {
+  const l = E.massas([{ id: 'a', nome: 'Demo', massa: 'agro', massa_tambem: ['familia'] }, { id: 'b', nome: 'Outra', massa: 'obras' }, { id: 'c', nome: 'X', massa: null }]);
+  assert.deepEqual(l.map((x) => x.valor), ['a|agro', 'a|familia', 'b|obras']);
+  assert.equal(l[1].nome, 'Massa de Família (Demo)');
 });
 
 test('navegação: código vira nome, tela nova não some e nomes iguais somam', () => {

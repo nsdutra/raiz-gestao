@@ -1,10 +1,11 @@
-// VERSÃO: v1.3.0 (28/12/2026)
-import { apagarArquivos, copiarArquivos, gravar, ler } from '../banco.js';
-import { FILTROS, PLANOS, RAMOS, RAMOS_PLANO, novaEmpresa, passa, planejar, situacao } from '../empresas.js';
+// VERSÃO: v1.4.0 (28/12/2026)
+import { apagarArquivos, copiarArquivos, gravar, ler, trocarLinksAntigos } from '../banco.js';
+import { FILTROS, PLANOS, RAMOS, RAMOS_PLANO, massas, novaEmpresa, passa, planejar, situacao } from '../empresas.js';
 import { diaLocal } from '../sessoes.js';
 import { $, avisar, ddmm, esc, espera, falha, plural } from '../ui.js';
 
 let lista = [];
+let antigos = [];
 let hoje = '';
 let filtro = 'todas';
 let marcadas = new Set();
@@ -26,6 +27,7 @@ function pintar(alvo) {
   marcadas = new Set([...marcadas].filter((id) => lista.some((e) => e.id === id)));
   alvo.innerHTML = `<h1>${vencidas ? plural(vencidas, 'vencida', 'vencidas') : plural(lista.length, 'empresa', 'empresas')}</h1>
     <p><button class="principal" data-a="nova">Nova empresa</button></p>
+    ${antigos.length ? `<p>${plural(antigos.length, 'documento com link antigo', 'documentos com link antigo')}. <button class="texto" data-a="links">Cancelar links</button></p>` : ''}
     <div class="fichas" role="group" aria-label="Filtro">${Object.entries(FILTROS).map(([k, n]) => `<button data-a="filtro" data-p="${k}" aria-pressed="${k === filtro}">${n} ${lista.filter((e) => passa(e, k, hoje)).length}</button>`).join('')}</div>
     ${desfazer ? `<p>${plural(desfazer.length, 'empresa alterada', 'empresas alteradas')}. <button class="texto" data-a="desfazer">Desfazer</button></p>` : ''}
     ${l.length ? `<p><button class="texto" data-a="todas">${l.every((e) => marcadas.has(e.id)) ? 'Desmarcar' : 'Selecionar'} todas</button></p><ul class="lista">${l.map(linha).join('')}</ul>` : '<p>Nenhuma empresa neste filtro.</p>'}
@@ -34,7 +36,8 @@ function pintar(alvo) {
 
 async function buscar() {
   hoje = diaLocal(new Date());
-  lista = await ler('fn_empresas_painel');
+  // Sem a lista de links, a tela de empresas continua funcionando.
+  [lista, antigos] = await Promise.all([ler('fn_empresas_painel'), ler('fn_links_antigos').catch(() => [])]);
 }
 
 export async function telaEmpresas(alvo, eu, aindaAqui) {
@@ -110,7 +113,7 @@ function abrir(e) {
 function criar(alvo) {
   const op = (o, s) => Object.entries(o).map(([k, n]) => `<option value="${k}"${k === s ? ' selected' : ''}>${n}</option>`).join('');
   const d = janela(`<h2 id="j-t">Nova empresa</h2><form id="f-nova" autocomplete="off">
-    <label class="campo" for="n-base">Começar com</label><select id="n-base"><option value="">Empresa em branco</option>${lista.filter((e) => e.massa).map((e) => `<option value="${esc(e.id)}">Massa de ${RAMOS[e.massa]} (${esc(e.nome)})</option>`).join('')}</select>
+    <label class="campo" for="n-base">Começar com</label><select id="n-base"><option value="">Empresa em branco</option>${massas(lista).map((m) => `<option value="${esc(m.valor)}">${esc(m.nome)}</option>`).join('')}</select>
     <label class="campo" for="n-nome">Nome da empresa</label><input id="n-nome" maxlength="120" required>
     <label class="campo" for="n-resp">Responsável</label><input id="n-resp" maxlength="120" required>
     <div class="so-nova"><label class="campo" for="n-fone">WhatsApp (opcional)</label><input id="n-fone" type="tel" maxlength="20">
@@ -166,6 +169,24 @@ function definirMassa(e, alvo) {
   });
 }
 
+function cancelarLinks(alvo) {
+  const d = janela(`<h2 id="j-t">Cancelar links antigos</h2><p>${plural(antigos.length, 'documento muda', 'documentos mudam')} de lugar. Os links já enviados param de abrir. No app e no robô, nada muda.</p>
+    <p id="erro-links" role="status"></p><div class="pe"><button class="principal" id="b-links">Cancelar links</button><button id="b-volta">Voltar</button></div>`);
+  const trava = (ev) => ev.preventDefault();
+  $('#b-volta', d).addEventListener('click', () => d.close());
+  $('#b-links', d).addEventListener('click', async () => {
+    const total = antigos.length;
+    $('#b-links', d).disabled = true;
+    $('#b-volta', d).disabled = true;
+    d.addEventListener('cancel', trava);
+    const falhas = await trocarLinksAntigos(antigos, (n) => { $('#erro-links', d).textContent = `${n} de ${total}. Não feche esta tela.`; });
+    d.removeEventListener('cancel', trava);
+    d.close();
+    avisar(falhas ? `${total - falhas} de ${total} cancelados. Toque de novo para tentar o resto.` : 'Links antigos cancelados.');
+    try { await buscar(); pintar(alvo); } catch { avisar('Atualize para ver a lista.'); }
+  });
+}
+
 async function excluir(e, alvo) {
   let r;
   try { r = await gravar('fn_apagar_empresa_completa', { p_cliente_id: e.id, p_simular: true }); } catch (x) { avisar(x.message); return; }
@@ -195,7 +216,7 @@ export function acaoEmpresas(alvo, el) {
     marcadas[el.checked ? 'add' : 'delete'](el.value);
     pintar(alvo);
     $(`input[value="${el.value}"]`, alvo)?.focus();
-  } else if (a === 'nova') criar(alvo); else if (a === 'filtro') { filtro = p; marcadas.clear(); pintar(alvo); } else if (a === 'todas') {
+  } else if (a === 'nova') criar(alvo); else if (a === 'links') cancelarLinks(alvo); else if (a === 'filtro') { filtro = p; marcadas.clear(); pintar(alvo); } else if (a === 'todas') {
     const l = lista.filter((x) => passa(x, filtro, hoje));
     const tudo = l.every((x) => marcadas.has(x.id));
     marcadas = new Set(tudo ? [] : l.map((x) => x.id));
