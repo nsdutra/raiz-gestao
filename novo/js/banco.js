@@ -1,4 +1,4 @@
-// VERSÃO: v1.12.0 (29/12/2026)
+// VERSÃO: v1.13.0 (29/12/2026)
 // Única porta para o banco. Leitura e gravação têm listas fechadas e separadas.
 // A chave abaixo é pública por desenho: quem protege os dados são as travas do banco.
 const URL_BANCO = 'https://oduwpttbbemypiypjsux.supabase.co';
@@ -10,7 +10,7 @@ export const cliente = window.supabase.createClient(URL_BANCO, CHAVE_PUBLICA);
 const LEITURAS = new Set([
   'fn_cockpit_atencao', 'fn_ia_saude_painel', 'fn_empresas_em_limite', 'fn_saude_erros_agrupados',
   'fn_adocao_pessoas', 'fn_atividade_detalhe', 'fn_empresas_painel', 'fn_links_antigos',
-  'fn_funcoes_mais_usadas_app', 'fn_lista_pessoas', 'fn_planos_perfis_painel', 'fn_regras_painel',
+  'fn_funcoes_mais_usadas_app', 'fn_lista_pessoas', 'fn_planos_perfis_painel', 'fn_regras_painel', 'fn_plataforma_painel',
 ]);
 
 // Leituras que já existiam para o app e o robô e vivem no esquema público.
@@ -29,7 +29,7 @@ const GRAVACOES = {
   fn_gestao_licenca_ajustar: 'public', fn_apagar_empresa_completa: 'public', fn_empresa_teste_definir: 'gestao',
   fn_massa_matriz_definir: 'gestao', fn_empresa_criar: 'gestao', fn_empresa_copiar: 'gestao', fn_link_antigo_trocar: 'gestao',
   fn_pessoa_login_ajustar: 'gestao', fn_plano_funcionalidade_definir: 'gestao', fn_definir_perfil_funcionalidade: 'gestao',
-  fn_regra_definir: 'gestao',
+  fn_regra_definir: 'gestao', fn_ia_limite_definir: 'gestao', fn_plataforma_vencimento_salvar: 'gestao',
   fn_demanda_criar: 'public', fn_demanda_atualizar: 'public', fn_demanda_responder: 'public', fn_demanda_encerrar: 'public', fn_demanda_reabrir: 'public', fn_demanda_teste_tratar: 'public',
 };
 

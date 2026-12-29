@@ -1,4 +1,4 @@
-// VERSÃO: v1.1.0 (27/12/2026)
+// VERSÃO: v1.2.0 (29/12/2026)
 // Junta os sinais do banco em poucos assuntos, do mais grave ao mais leve. Módulo puro.
 export const NIVEIS = {
   agora: { nome: 'Agora', ordem: 0 },
@@ -18,7 +18,7 @@ const TIPOS = {
 
 export const PROVEDOR = { anthropic: 'Anthropic', gemini: 'Gemini' };
 
-export function montarAtencao({ sinais = [], ia: iaBruta = [], cotas = [] }) {
+export function montarAtencao({ sinais = [], ia: iaBruta = [], cotas = [], extras = [] }) {
   // O banco pode devolver número como texto; comparar texto erraria a ordem.
   const ia = iaBruta.map((p) => ({ ...p, limite_mensal_usd: Number(p.limite_mensal_usd || 0), gasto_mes_usd: Number(p.gasto_mes_usd || 0) }));
   const itens = [];
@@ -68,5 +68,6 @@ export function montarAtencao({ sinais = [], ia: iaBruta = [], cotas = [] }) {
       });
     }
   }
+  itens.push(...extras);
   return itens.sort((a, b) => NIVEIS[a.nivel].ordem - NIVEIS[b.nivel].ordem || b.linhas.length - a.linhas.length);
 }

@@ -1,4 +1,4 @@
-/* VERSÃO: v1.11.0 (29/12/2026) */
+/* VERSÃO: v1.12.0 (29/12/2026) */
 /* Identidade Café e cobre. Feita para ler no sol: fundo claro, texto quase preto,
    etiquetas cheias. Dourado não entra aqui, é exclusivo da Raiz IA. */
 :root {
@@ -40,6 +40,7 @@ nav { display: flex; gap: 6px; margin-right: 14px; }
 nav button { border: 0; display: flex; align-items: center; gap: 8px; }
 nav svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 nav [aria-current] { background: var(--cafe); color: #fff; }
+#mais { display: none; }
 #tela { max-width: 1180px; margin: auto; padding: 30px max(16px, 4vw) 80px; }
 
 .duas { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 0 clamp(28px, 5vw, 64px); }
@@ -175,12 +176,16 @@ textarea { width: 100%; font: inherit; color: inherit; padding: 10px 12px; borde
 dialog p, dialog li { overflow-wrap: anywhere; } .historia { margin-top: 14px; }
 #busca-regra { margin-top: 14px; max-width: 420px; } #lista-regras h2 { margin: 26px 0 8px; }
 .regra-l { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; border-bottom: 1px solid var(--linha); padding: 12px 0; }
-.regra-l > div { flex: 1 1 260px; } .regra-l > div small { display: block; } .regra-l select { width: 150px; }
+.regra-l > div { flex: 1 1 260px; } .regra-l > div small { display: block; } .regra-l select { width: 150px; } .regra-l .barra { margin-top: 6px; max-width: 420px; }
 
+@media (min-width: 861px) and (max-width: 1340px) { nav { gap: 0; margin-right: 4px; } nav button { padding: 0 9px; gap: 6px; font-size: 13px; } nav svg { width: 18px; height: 18px; } }
+@media (min-width: 861px) and (max-width: 1120px) { nav svg { display: none; } header > a { display: none; } nav button { padding: 0 7px; } }
 @media (max-width: 860px) {
   .duas { grid-template-columns: minmax(0, 1fr); }
   nav { position: fixed; inset: auto 0 0; margin: 0; gap: 0; background: var(--fundo); border-top: 1px solid var(--linha); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); z-index: 5; }
-  nav button { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 1px; font-size: clamp(9.8px, 2.72vw, 12px); min-height: 48px; padding: 0; }
+  nav { flex-wrap: wrap; }
+  nav button { flex: 1 1 19%; min-width: 0; flex-direction: column; justify-content: center; gap: 1px; font-size: clamp(10.5px, 2.95vw, 12px); min-height: 48px; padding: 0; }
+  nav .extra { display: none; } nav.aberta .extra { display: flex; flex-basis: 24%; order: -1; margin-bottom: 6px; } #mais { display: flex; }
   header a { font-size: 13px; }
   .lote { bottom: 78px; }
   #tela { padding-top: 22px; padding-bottom: 120px; }

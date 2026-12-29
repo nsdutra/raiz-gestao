@@ -303,3 +303,36 @@ test('regras: grupos, busca sem acento e dias', () => {
   assert.equal(RG.diasValidos('-1'), null);
   assert.equal(RG.diasValidos(''), null);
 });
+
+const PL = await import('../js/plataforma.js');
+test('plataforma: agenda do cron vira horário de Brasília', () => {
+  assert.equal(PL.agenda('0 12 * * *'), 'todo dia, 9:00');
+  assert.equal(PL.agenda('30 21 * * 1-5'), 'dias úteis, 18:30');
+  assert.equal(PL.agenda('0 22 * * 0'), 'domingo, 19:00');
+  assert.equal(PL.agenda('0 1 * * 0'), 'sábado, 22:00');
+  assert.equal(PL.agenda('13 13 3 * *'), 'todo dia 3, 10:13');
+  assert.equal(PL.agenda('*/5 * * * *'), '*/5 * * * *');
+});
+test('plataforma: limite digitado', () => {
+  assert.equal(PL.lerLimite(''), null);
+  assert.equal(PL.lerLimite('7,50'), 7.5);
+  assert.equal(PL.lerLimite('0'), undefined);
+  assert.equal(PL.lerLimite('abc'), undefined);
+});
+test('plataforma: prazo, aviso preso na data velha e o que falta cadastrar', () => {
+  const v = (vence, aviso = vence, x = {}) => ({ id: 'i', titulo: 'GitHub, chave', vence, aviso, recorrente: false, ...x });
+  assert.equal(PL.prazo(v('2026-12-30'), '2026-12-29').nome, '1 dia');
+  assert.equal(PL.prazo(v('2026-12-28'), '2026-12-29').nome, 'Vencido');
+  assert.equal(PL.prazo(v('2026-12-28', undefined, { recorrente: true }), '2026-12-29').nome, 'Em aberto');
+  assert.equal(PL.avisoErrado(v('2027-10-25', '2027-01-28')), true);
+  assert.equal(PL.avisoErrado(v('2027-10-25', null)), false);
+  assert.ok(!PL.semCadastro([v('2027-01-01')]).some((f) => f.nome === 'GitHub'));
+  assert.ok(PL.semCadastro([]).some((f) => f.nome.startsWith('Domínio')));
+});
+test('plataforma: só falha e vencimento perto sobem para Hoje', () => {
+  const r = (codigo, resultado) => ({ codigo, resultado, erro: null });
+  const d = { hoje: '2026-12-29', rotinas: [r('a', 'falhou'), r('b', 'parcial'), r('c', 'disparou')], vencimentos: [{ titulo: 'Chave', vence: '2027-01-20', recorrente: false }, { titulo: 'Longe', vence: '2027-10-01', recorrente: false }] };
+  const s = PL.sinais(d);
+  assert.deepEqual(s.map((x) => [x.id, x.nivel, x.linhas.length]), [['rotina', 'agora', 1], ['vencimento', 'semana', 1]]);
+  assert.deepEqual(PL.ordenarRotinas(d.rotinas).map((x) => x.codigo), ['a', 'b', 'c']);
+});
