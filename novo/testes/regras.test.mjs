@@ -348,3 +348,33 @@ test('ficha: endereço do convite segue o tipo', () => {
   assert.equal(FI.linkConvite('levantamento', 'abc'), 'https://raizpatrimonio.com.br/levantamento/?c=abc');
   assert.ok(FI.linkConvite('robo', 'abc').endsWith('R-abc'));
 });
+
+test('mensagens: quando aparece, sem repetir', () => {
+  const m = (...q) => RG.quando({ quando: q.map(([tipo, valor]) => ({ tipo, valor })) });
+  assert.equal(m(), 'no primeiro uso');
+  assert.equal(m(['dependencia_mensagem', {}], ['dependencia_mensagem', {}]), 'depois das boas-vindas');
+  assert.equal(m(['dias_para_expirar_licenca', -1], ['dias_para_expirar_licenca', -7]), '1 dia depois de vencer ou 7 dias depois de vencer');
+  assert.equal(m(['tem_contrato', true], ['tem_recebimento', false]), 'com contrato, nenhum recebimento');
+});
+test('mensagens: texto guarda as marcas e só o que mudou vai para o rascunho', () => {
+  const t = { titulo: 'Oi', texto: 'Você cadastrou {cadastrado}.' };
+  assert.match(RG.erroTexto(t, 'Oi', 'Pronto.'), /Mantenha \{cadastrado\}/);
+  assert.match(RG.erroTexto(t, 'Oi', '<b>{cadastrado}'), /sinais/);
+  assert.equal(RG.erroTexto(t, 'Olá', '{cadastrado} pronto'), '');
+  const r = new Map();
+  const m = { codigo: 'a', textos: [t], perfis: ['admin', 'consulta', 'master', 'operador'] };
+  RG.mudar(r, 'mensagem', m, 'textos', [{ ...t }]);
+  RG.mudar(r, 'mensagem', m, 'perfis', RG.trocarPerfis(m.perfis, ['admin', 'operador', 'consulta']));
+  assert.equal(r.size, 0);
+  assert.deepEqual(RG.trocarPerfis(m.perfis, ['admin']), ['admin', 'master']);
+  assert.deepEqual(RG.diferencas(m, { textos: [{ ...t, titulo: 'Olá' }] }), ['“Oi” → “Olá”']);
+  assert.deepEqual(RG.diferencas(m, { perfis: ['admin', 'master'] }), ['Vê: Administrador, Consulta, Operador → Vê: Administrador']);
+});
+test('avisos da pessoa: o que impede vem antes, e o desligado na empresa não aparece', () => {
+  assert.match(FI.impedimento({ empresa: false, whatsapp: false }), /empresa toda/);
+  assert.match(FI.impedimento({ empresa: true, whatsapp: false }), /Sem WhatsApp/);
+  assert.equal(FI.impedimento({ empresa: true, whatsapp: true }), '');
+  const a = (codigo, tema, empresa) => ({ codigo, tema, empresa });
+  assert.deepEqual(FI.avisosPorTema([a(FI.RESUMO, 'Raiz', true), a('x', 'Fiscal', false), a('y', 'Contador', true)]).map(([t, l]) => [t, l.length]), [['Contador', 1]]);
+  assert.equal(FI.nomeAviso('Alerta de notas pendentes'), 'Notas pendentes');
+});

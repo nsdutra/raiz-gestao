@@ -1,4 +1,4 @@
-// VERSÃO: v1.14.0 (29/12/2026)
+// VERSÃO: v1.15.0 (29/12/2026)
 // Única porta para o banco. Leitura e gravação têm listas fechadas e separadas.
 // A chave abaixo é pública por desenho: quem protege os dados são as travas do banco.
 const URL_BANCO = 'https://oduwpttbbemypiypjsux.supabase.co';
@@ -11,7 +11,7 @@ const LEITURAS = new Set([
   'fn_cockpit_atencao', 'fn_ia_saude_painel', 'fn_empresas_em_limite', 'fn_saude_erros_agrupados',
   'fn_adocao_pessoas', 'fn_atividade_detalhe', 'fn_empresas_painel', 'fn_links_antigos',
   'fn_funcoes_mais_usadas_app', 'fn_lista_pessoas', 'fn_planos_perfis_painel', 'fn_regras_painel', 'fn_plataforma_painel',
-  'fn_ramos_da_empresa', 'fn_uso_empresa_cotas', 'fn_convites_pessoais_listar',
+  'fn_ramos_da_empresa', 'fn_uso_empresa_cotas', 'fn_convites_pessoais_listar', 'fn_pessoa_avisos_painel', 'fn_config_email_automatico_obter',
 ]);
 
 // Leituras que já existiam para o app e o robô e vivem no esquema público.
@@ -32,6 +32,7 @@ const GRAVACOES = {
   fn_pessoa_login_ajustar: 'gestao', fn_plano_funcionalidade_definir: 'gestao', fn_definir_perfil_funcionalidade: 'gestao',
   fn_ramo_licenca_definir: 'gestao', fn_convite_pessoal_criar: 'gestao',
   fn_empresa_tema_alertas_definir: 'public', fn_rotina_empresa_ligar: 'public', fn_rotina_empresa_desligar: 'public',
+  fn_comunicacoes_proativas_definir: 'gestao', fn_pessoa_comunicacoes_definir: 'gestao', fn_pessoa_alertas_ramos_definir: 'gestao',
   fn_regra_definir: 'gestao', fn_ia_limite_definir: 'gestao', fn_plataforma_vencimento_salvar: 'gestao',
   fn_demanda_criar: 'public', fn_demanda_atualizar: 'public', fn_demanda_responder: 'public', fn_demanda_encerrar: 'public', fn_demanda_reabrir: 'public', fn_demanda_teste_tratar: 'public',
 };
@@ -41,6 +42,14 @@ export async function gravar(funcao, parametros) {
   const { data, error } = await cliente.schema(GRAVACOES[funcao]).rpc(funcao, parametros);
   if (error) throw new Error(error.message);
   return data;
+}
+
+// Manda agora, no WhatsApp da pessoa, o convite do resumo de avisos. O robô confere o master e devolve o motivo quando não envia.
+export async function enviarResumo(pessoa_id) {
+  const { data, error } = await cliente.functions.invoke('diario-eventos', { body: { modo: 'consolidado_teste', pessoa_id } });
+  const r = data ?? await error?.context?.json?.().catch(() => null);
+  if (!r?.ok) throw new Error(r?.motivo || error?.message || 'O robô não respondeu.');
+  return r;
 }
 
 // Arquivos e logins da empresa já excluída.

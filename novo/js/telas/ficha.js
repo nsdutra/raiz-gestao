@@ -1,8 +1,8 @@
-// VERSÃO: v1.0.0 (29/12/2026)
-// Partes da ficha da empresa que têm leitura própria, e a janela de convites. Os botões daqui usam data-x, para não
+// VERSÃO: v1.1.0 (29/12/2026)
+// Partes da ficha da empresa que têm leitura própria, avisos do robô por pessoa e a janela de convites. Os botões daqui usam data-x, para não
 // passarem pelo clique geral do console.
-import { gravar, ler } from '../banco.js';
-import { TIPOS_CONVITE, limites, linkConvite, nomeTipo, temas } from '../ficha.js';
+import { enviarResumo, gravar, ler } from '../banco.js';
+import { RESUMO, RITMOS, TIPOS_CONVITE, avisosPorTema, impedimento, limites, linkConvite, nomeAviso, nomeTipo, temas } from '../ficha.js';
 import { diaLocal } from '../sessoes.js';
 import { $, barra, ddmm, esc, espera, plural } from '../ui.js';
 
@@ -30,14 +30,14 @@ export async function carregarFicha(e, alvo, aoMudar) {
 
   const buscar = async () => {
     const p = { p_cliente_id: e.id };
-    const [ramos, avisos, cotas] = await Promise.all([ler('fn_ramos_da_empresa', p), ler('fn_empresa_temas_listar', p), ler('fn_uso_empresa_cotas', p)]);
-    d = { ramos, avisos: temas(avisos), cotas: limites(cotas) };
+    const [ramos, avisos, cotas, envio] = await Promise.all([ler('fn_ramos_da_empresa', p), ler('fn_empresa_temas_listar', p), ler('fn_uso_empresa_cotas', p), ler('fn_config_email_automatico_obter', p)]);
+    d = { ramos, avisos: temas(avisos), cotas: limites(cotas), robo: envio[0]?.comunicacoes_proativas === true };
   };
   const pintar = (nota = '') => {
     const cheios = d.cotas.filter((c) => c.tom).length;
     alvo.innerHTML = `<div class="secoes">
       ${secao('Ramos', d.ramos.filter((r) => r.ligado).length, `<ul class="lista">${d.ramos.map((r) => linhaRamo(r, pedindo)).join('')}</ul>`, abertas.has('Ramos'))}
-      ${secao('Avisos e rotinas', d.avisos.filter((t) => t.alertas_ligados).length, `<p class="apoio">Vale na hora, no app e no robô desta empresa.</p><ul class="simples">${d.avisos.map(linhaTema).join('')}</ul>`, abertas.has('Avisos e rotinas'))}
+      ${secao('Avisos e rotinas', d.robo ? d.avisos.filter((t) => t.alertas_ligados).length : 'robô desligado', `${chave('t-robo', 'Robô manda mensagens por conta própria', d.robo, 'data-x="robo"')}<p class="apoio">Desligado, ninguém desta empresa recebe avisos no WhatsApp. O robô segue respondendo.</p><h3 class="tambem">Temas</h3><p class="apoio">Vale na hora, no app e no robô desta empresa.</p><ul class="simples">${d.avisos.map(linhaTema).join('')}</ul>`, abertas.has('Avisos e rotinas'))}
       ${secao('Limites', cheios ? `${cheios} no fim` : 'ok', `<ul class="barras">${d.cotas.map(linhaLimite).join('')}</ul>`, abertas.has('Limites'))}</div>
       <p id="nota-ficha" role="status">${esc(nota)}</p>`;
   };
@@ -72,6 +72,7 @@ export async function carregarFicha(e, alvo, aoMudar) {
     const { x, t, c, i } = ev.target.dataset;
     const sim = ev.target.checked;
     if (ocupado) { ev.target.checked = !sim; return; }
+    if (x === 'robo') mudar('fn_comunicacoes_proativas_definir', { p_cliente_id: e.id, p_pessoa_id: null, p_ligado: sim }, sim ? 'Robô ligado para a empresa.' : 'Robô desligado para a empresa.');
     if (x === 'tema') mudar('fn_empresa_tema_alertas_definir', { p_cliente_id: e.id, p_tema: t, p_ligado: sim }, sim ? 'Avisos ligados.' : 'Avisos desligados.');
     if (x === 'rotina') {
       if (sim) mudar('fn_rotina_empresa_ligar', { p_cliente_id: e.id, p_subtipo_codigo: c }, 'Rotina ligada.');
@@ -80,6 +81,57 @@ export async function carregarFicha(e, alvo, aoMudar) {
   });
 
   try { await buscar(); if (alvo.isConnected) pintar(); } catch (x) { if (alvo.isConnected) alvo.innerHTML = `<p class="falha" role="alert">Não consegui ler ramos, avisos e limites. ${esc(x.message)}</p>`; }
+}
+
+// Avisos do robô para uma pessoa: lê só quando a parte é aberta.
+export function avisosDaPessoa(p, alvo) {
+  let d = null;
+  let confirmar = false;
+  let ocupado = false;
+  const abertos = new Set();
+  const resumo = () => d.avisos.find((a) => a.codigo === RESUMO);
+  const buscar = async () => { d = await ler('fn_pessoa_avisos_painel', { p_pessoa_id: p.pessoa_id }); };
+  const pintar = (nota = '') => {
+    const r = resumo();
+    const nao = impedimento(d);
+    const off = d.avisos.filter((a) => !a.empresa).length;
+    alvo.innerHTML = `${nao ? `<p class="onde">${nao}</p>` : ''}${chave('p-robo', 'Recebe mensagens do robô', d.ligado, 'data-x="pessoa"')}
+      ${r ? `${chave('p-resumo', 'Resumo dos avisos', r.ligado, 'data-x="resumo"')}${r.ligado ? `<div class="recuo"><label class="campo" for="p-ritmo">Quando</label><select id="p-ritmo" data-x="ritmo">${Object.entries(RITMOS).map(([k, n]) => `<option value="${k}"${k === r.ritmo ? ' selected' : ''}>${n}</option>`).join('')}</select>
+        <p class="campo">Ramos no resumo${d.ramos.length ? '' : ': todos'}</p>${d.opcoes.map((o) => chave(`p-r-${o.codigo}`, o.nome, d.ramos.includes(o.codigo), `data-x="ramo" data-r="${esc(o.codigo)}"`)).join('')}</div>` : ''}` : '<p>O plano desta empresa não tem o resumo de avisos.</p>'}
+      ${avisosPorTema(d.avisos).map(([t, l]) => `<details data-t="${esc(t)}"${abertos.has(t) ? ' open' : ''}><summary>${esc(t)} (${l.filter((a) => a.ligado).length} de ${l.length})</summary>${l.map((a, i) => chave(`p-a-${esc(t)}-${i}`, nomeAviso(a.nome), a.ligado, `data-x="aviso" data-c="${esc(a.codigo)}"`)).join('')}</details>`).join('')}
+      <p class="apoio">Vale no app e no resumo.${off ? ` ${plural(off, 'aviso está desligado', 'avisos estão desligados')} para a empresa toda.` : ''}</p>
+      ${confirmar ? `<div class="pedido"><p>Mandar agora no WhatsApp de ${esc(p.nome)}?</p><div class="pe"><button class="principal" data-x="mandar">Mandar</button><button data-x="volta">Cancelar</button></div></div>` : r && !nao ? '<button data-x="pedir">Mandar o resumo agora</button>' : ''}
+      <p id="nota-pessoa" role="status">${esc(nota)}</p>`;
+  };
+  async function fazer(acao, nota) {
+    if (ocupado) return;
+    ocupado = true;
+    let fim = nota;
+    try { fim = await acao() || nota; } catch (x) { fim = `Não deu certo. ${x.message}`; }
+    try { await buscar(); } catch { fim += ' Feche e abra a pessoa para ver.'; }
+    ocupado = false;
+    if (alvo.isConnected) pintar(fim);
+  }
+  const preferir = (a, x, nota) => fazer(() => gravar('fn_pessoa_comunicacoes_definir', { p_pessoa_id: p.pessoa_id, p_preferencias: [{ codigo: a.codigo, habilitado: a.ligado, frequencia: a.ritmo, ...x }] }).then(() => ''), nota);
+  alvo.addEventListener('toggle', (ev) => { const { t } = ev.target.dataset; if (t) abertos[ev.target.open ? 'add' : 'delete'](t); }, true);
+  alvo.addEventListener('change', (ev) => {
+    const { x, r, c } = ev.target.dataset;
+    const sim = ev.target.checked;
+    if (ocupado) { pintar(); return; }
+    if (x === 'pessoa') fazer(() => gravar('fn_comunicacoes_proativas_definir', { p_cliente_id: p.cliente_id, p_pessoa_id: p.pessoa_id, p_ligado: sim }).then(() => ''), sim ? 'Volta a receber.' : 'Não recebe mais.');
+    if (x === 'resumo') preferir(resumo(), { habilitado: sim }, sim ? 'Resumo ligado.' : 'Resumo desligado.');
+    if (x === 'ritmo') preferir(resumo(), { frequencia: ev.target.value }, `Resumo: ${RITMOS[ev.target.value].toLowerCase()}.`);
+    if (x === 'aviso') preferir(d.avisos.find((a) => a.codigo === c), { habilitado: sim }, sim ? 'Aviso ligado.' : 'Aviso desligado.');
+    if (x === 'ramo') fazer(() => gravar('fn_pessoa_alertas_ramos_definir', { p_pessoa_id: p.pessoa_id, p_ramos: sim ? [...d.ramos, r] : d.ramos.filter((k) => k !== r) }).then(() => ''), 'Ramos do resumo mudados.');
+  });
+  alvo.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-x]');
+    if (!b || ocupado) return;
+    confirmar = b.dataset.x === 'pedir';
+    if (b.dataset.x === 'mandar') { pintar('Mandando.'); fazer(async () => { const r = await enviarResumo(p.pessoa_id); return `Enviado, com ${plural(r.total, 'aviso', 'avisos')}.`; }, ''); } else pintar();
+  });
+  alvo.innerHTML = espera('Lendo');
+  buscar().then(() => { if (alvo.isConnected) pintar(); }).catch((x) => { if (alvo.isConnected) alvo.innerHTML = `<p class="falha" role="alert">Não consegui ler os avisos. ${esc(x.message)}</p>`; });
 }
 
 // Janela de convites: gera, copia e mostra quem já abriu.

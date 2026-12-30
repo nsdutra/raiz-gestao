@@ -1,9 +1,10 @@
-// VERSÃO: v1.0.0 (28/12/2026)
+// VERSÃO: v1.1.0 (29/12/2026)
 import { enviarLinkDeSenha, gravar, ler } from '../banco.js';
 import { FILTROS, PERFIS, achou, acoes, mesmosLogins, nomePerfil, passa, pendencias, ultimoAdmin } from '../acessos.js';
 import { porEmpresa } from '../navegacao.js';
 import { diaLocal } from '../sessoes.js';
 import { $, avisar, ddmm, esc, espera, falha, plural } from '../ui.js';
+import { avisosDaPessoa } from './ficha.js';
 
 let lista = [];
 let meuLogin = null;
@@ -74,14 +75,16 @@ function abrir(p) {
   const pode = acoes(p, meuLogin);
   const porque = !p.pessoa_id ? 'Para usar este login, abra a pessoa na empresa dela e escolha Ligar a um login.'
     : p.login_id === meuLogin ? 'Este é o seu próprio acesso: não muda por aqui.' : pode.length ? '' : 'Cadastro da equipe Raiz: não muda por aqui.';
-  janela(`<h2 id="j-t">${esc(p.nome || p.login_email)}</h2><p>${esc(p.nome_empresa || 'Sem empresa')}</p>
+  const d = janela(`<h2 id="j-t">${esc(p.nome || p.login_email)}</h2><p>${esc(p.nome_empresa || 'Sem empresa')}</p>
     ${pend.length ? `<p class="onde"><b>Conferir:</b> ${esc(pend.join('. '))}.</p>` : ''}
     <ul class="simples">${p.pessoa_id ? `<li>Perfil: ${esc(nomePerfil(p.perfil))}</li><li>E-mail do cadastro: ${esc(p.email || 'nenhum')}</li><li>WhatsApp: ${esc(p.whatsapp || 'nenhum')}</li>` : ''}
     <li>Login: ${esc(p.login_email || 'não tem')}</li>${p.login_id ? `<li>${entrou(p)}. Login criado ${em(p.login_criado_em)}</li>` : ''}</ul>
     ${outros.length ? `<h3 class="tambem">Também entra em</h3><ul class="simples">${outros.map((x) => `<li>${esc(x.nome_empresa)}, ${esc(nomePerfil(x.perfil))}</li>`).join('')}</ul>` : ''}
     ${pode.length ? `<div class="fichas">${pode.map((k) => `<button data-a="acesso" data-k2="${k}" data-p="${esc(p.pessoa_id)}"${k === 'tirar' ? ' class="perigo"' : ''}>${ACOES[k]}</button>`).join('')}</div>` : ''}
     ${porque ? `<p class="apoio">${porque}</p>` : ''}
+    ${p.pessoa_id ? '<details class="secao" id="robo-pessoa"><summary><h2>Avisos do robô</h2></summary><div></div></details>' : ''}
     <form method="dialog" class="pe"><button>Fechar</button></form>`);
+  $('#robo-pessoa', d)?.addEventListener('toggle', (ev) => avisosDaPessoa(p, $('div', ev.target)), { once: true });
 }
 
 async function concluir(alvo, texto) {

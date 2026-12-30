@@ -1,4 +1,4 @@
-// VERSÃO: v1.0.0 (29/12/2026)
+// VERSÃO: v1.1.0 (29/12/2026)
 import { gravar, ler } from '../banco.js';
 import * as R from '../regras.js';
 import { $, avisar, ddmm, esc, espera, falha, plural } from '../ui.js';
@@ -11,7 +11,7 @@ let desfazer = null;
 let gravando = false;
 const rasc = new Map();
 
-const lista = (grupo) => (grupo === 'alerta' ? d.alertas : d.conciliacao);
+const lista = (grupo) => ({ alerta: d.alertas, conciliacao: d.conciliacao, mensagem: d.mensagens }[grupo]);
 const achar = (grupo, codigo) => lista(grupo).find((x) => x.codigo === codigo);
 const v = (g, r, c) => R.valor(rasc, g, r, c);
 const TOM = { critico: 'agora', atencao: 'atencao', informativo: 'neutro' };
@@ -34,7 +34,18 @@ const linhaRegra = (r) => {
     ${r.modos.length ? `<select data-f="modo" data-p="${esc(r.codigo)}" aria-label="Modo de ${esc(R.nomeCurto(r))}">${op(opcoes, m)}</select>` : ''}</li>`;
 };
 
+const linhaMensagem = (m) => {
+  const on = v('mensagem', m, 'ligado');
+  return `<li class="pessoa"><button class="nome" data-a="mensagem" data-p="${esc(m.codigo)}">${esc(m.nome)}<small>${rascunho('mensagem', m)}${m.viram ? `${plural(m.viram, 'pessoa viu', 'pessoas viram')} e ${m.terminaram} ${m.terminaram === 1 ? 'concluiu' : 'concluíram'} em 30 dias` : 'Ninguém viu em 30 dias'}. Aparece ${esc(R.quando(m))}.</small></button>
+    <span class="etiqueta ${m.fixa || !on ? 'neutro' : 'ok'}">${m.fixa ? 'Obrigatória' : on ? 'Ligada' : 'Pausada'}</span></li>`;
+};
+
 const corpo = {
+  mensagens() {
+    const l = d.mensagens.filter((m) => R.contem({ ...m, texto: m.textos.map((t) => `${t.titulo} ${t.texto}`).join(' ') }, busca));
+    if (!l.length) return '<p>Nenhuma mensagem com esse texto.</p>';
+    return R.porTema(l).map(([t, g]) => `<h2>${esc(t)}</h2><ul class="lista">${g.map(linhaMensagem).join('')}</ul>`).join('');
+  },
   alertas() {
     const l = d.alertas.filter((a) => R.contem(a, busca));
     if (!l.length) return '<p>Nenhum alerta com esse nome.</p>';
@@ -52,7 +63,7 @@ const barra = () => {
   const m = parte === 'alertas' && marcados.size ? `<div><b>${plural(marcados.size, 'selecionado', 'selecionados')}</b> <button data-a="lote" data-k2="ligado" data-p="1">Ligar</button><button data-a="lote" data-k2="ligado" data-p="">Desligar</button>${Object.entries(R.GRAVIDADES).map(([k, n]) => `<button data-a="lote" data-k2="gravidade" data-p="${k}">${n}</button>`).join('')}</div>` : '';
   const r = rasc.size ? `<div><b>${plural(rasc.size, 'mudança', 'mudanças')} sem gravar</b> <button data-a="revisar">Revisar</button><button data-a="descartar">Descartar</button></div>` : '';
   if (m || r) return `<div class="lote" role="region" aria-label="Mudanças">${m}${r}</div>`;
-  return desfazer ? `<p>${plural(desfazer.length, 'regra alterada', 'regras alteradas')}. <button class="texto" data-a="desfazer">Desfazer</button></p>` : '';
+  return desfazer ? `<p>${plural(desfazer.length, 'mudança gravada', 'mudanças gravadas')}. <button class="texto" data-a="desfazer">Desfazer</button></p>` : '';
 };
 
 function repintar(alvo) {
@@ -67,7 +78,7 @@ function pintar(alvo) {
   const off = d.alertas.filter((a) => !a.ligado).length;
   alvo.innerHTML = `<h1>Regras</h1><div class="fichas" role="group" aria-label="Parte">${Object.entries(R.PARTES).map(([k, n]) => `<button data-a="parte" data-p="${k}" aria-pressed="${k === parte}">${n}</button>`).join('')}</div>
     ${parte === 'historico' ? '' : `<input type="search" id="busca-regra" placeholder="Buscar" aria-label="Buscar regra" value="${esc(busca)}">`}
-    <p class="apoio">${{ alertas: `${d.alertas.length} alertas, ${plural(off, 'desligado', 'desligados')}. Valem para todas as empresas.`, conciliacao: 'Valem para as próximas importações, em todas as empresas.', historico: '' }[parte]}</p>
+    <p class="apoio">${{ alertas: `${d.alertas.length} alertas, ${plural(off, 'desligado', 'desligados')}. Valem para todas as empresas.`, conciliacao: 'Valem para as próximas importações, em todas as empresas.', mensagens: 'Janelas que o app mostra sozinho, em todas as empresas.', historico: '' }[parte]}</p>
     <div id="lista-regras">${corpo[parte]()}</div><div id="barra-regras">${barra()}</div>`;
   $('#busca-regra', alvo)?.addEventListener('input', (ev) => { busca = ev.target.value; repintar(alvo); });
 }
@@ -106,11 +117,38 @@ function abrir(a, alvo) {
   });
 }
 
+function abrirMensagem(m, alvo) {
+  const passos = v('mensagem', m, 'textos');
+  const veem = v('mensagem', m, 'perfis') || [];
+  if (m.fixa) {
+    janela(`<h2 id="j-t">${esc(m.nome)}</h2><p>${esc(m.textos[0].texto)}</p><p class="apoio">Aceite obrigatório. Não muda por aqui.</p><form method="dialog" class="pe"><button>Fechar</button></form>`);
+    return;
+  }
+  const j = janela(`<h2 id="j-t">${esc(m.nome)}</h2><p class="apoio">Aparece ${esc(R.quando(m))}${m.vezes ? `, até ${plural(m.vezes, 'vez', 'vezes')} por pessoa` : ''}.</p>
+    <form method="dialog"><label class="opcao"><input type="checkbox" id="m-on"${v('mensagem', m, 'ligado') ? ' checked' : ''}>Ligada</label>
+    ${passos.map((t, i) => `<fieldset class="passo">${passos.length > 1 ? `<legend>Passo ${i + 1} de ${passos.length}</legend>` : ''}<label class="campo" for="m-t${i}">Título</label><input id="m-t${i}" maxlength="120" required value="${esc(t.titulo)}">
+      <label class="campo" for="m-x${i}">Texto</label><textarea id="m-x${i}" rows="4" maxlength="600" required>${esc(t.texto)}</textarea></fieldset>`).join('')}
+    <fieldset class="passo"><legend>Quem vê</legend>${Object.entries(R.VEEM).map(([k, n]) => `<label class="opcao"><input type="checkbox" data-perfil="${k}"${veem.includes(k) ? ' checked' : ''}>${n}</label>`).join('')}</fieldset>
+    <div class="pe"><button class="principal" value="ok">Aplicar</button><button value="x" formnovalidate>Cancelar</button></div></form>`, (r, w) => {
+    if (r !== 'ok') return;
+    R.mudar(rasc, 'mensagem', m, 'ligado', $('#m-on', w).checked);
+    R.mudar(rasc, 'mensagem', m, 'textos', m.textos.map((t, i) => ({ ...t, titulo: $(`#m-t${i}`, w).value.trim(), texto: $(`#m-x${i}`, w).value.trim() })));
+    R.mudar(rasc, 'mensagem', m, 'perfis', R.trocarPerfis(m.perfis || [], [...w.querySelectorAll('[data-perfil]:checked')].map((x) => x.dataset.perfil)));
+    repintar(alvo);
+  });
+  const conferir = () => {
+    m.textos.forEach((t, i) => $(`#m-x${i}`, j).setCustomValidity(R.erroTexto(t, $(`#m-t${i}`, j).value, $(`#m-x${i}`, j).value)));
+    $('[data-perfil]', j).setCustomValidity($('[data-perfil]:checked', j) ? '' : 'Escolha pelo menos um perfil.');
+  };
+  $('form', j).addEventListener('input', conferir);
+  conferir();
+}
+
 const pendentes = () => [...rasc].map(([k, novo]) => { const [g, c] = k.split('|'); return { g, r: achar(g, c), novo }; }).filter((m) => m.r);
 
 function revisar(alvo) {
   const l = pendentes();
-  janela(`<h2 id="j-t">Revisar ${plural(l.length, 'mudança', 'mudanças')}</h2><ul class="simples">${l.map((m) => `<li><b>${esc(m.r.nome)}</b><br>${R.diferencas(m.r, m.novo).join('<br>')}<br><small>${R.efeito(m.g, m.r, m.novo)}</small></li>`).join('')}</ul>
+  janela(`<h2 id="j-t">Revisar ${plural(l.length, 'mudança', 'mudanças')}</h2><ul class="simples">${l.map((m) => `<li><b>${esc(m.r.nome)}</b><br>${R.diferencas(m.r, m.novo).map(esc).join('<br>')}<br><small>${R.efeito(m.g, m.r, m.novo)}</small></li>`).join('')}</ul>
     <form method="dialog"><label class="campo" for="r-motivo">Motivo</label><input id="r-motivo" maxlength="200" required placeholder="Fica no histórico">
     <div class="pe"><button class="principal" value="ok">Gravar</button><button value="x" formnovalidate>Cancelar</button></div></form>`, (r, j) => { if (r === 'ok') executar(l, $('#r-motivo', j).value.trim(), alvo); });
 }
@@ -135,7 +173,7 @@ async function executar(l, motivo, alvo, voltando = false) {
   marcados.clear();
   try { await buscar(); } catch { erros.push('Não consegui reler as regras'); }
   if (location.hash === '#regras') pintar(alvo);
-  avisar(erros.length ? `${feitas.length} gravadas. Falhou: ${erros.join('. ')}` : voltando ? 'Desfeito.' : `${plural(feitas.length, 'regra alterada', 'regras alteradas')}.`);
+  avisar(erros.length ? `${feitas.length} gravadas. Falhou: ${erros.join('. ')}` : voltando ? 'Desfeito.' : `${plural(feitas.length, 'mudança gravada', 'mudanças gravadas')}.`);
 }
 
 export function acaoRegras(alvo, el) {
@@ -148,6 +186,7 @@ export function acaoRegras(alvo, el) {
     alvo.querySelector(`select[data-p="${p}"]`)?.focus({ preventScroll: true });
   } else if (a === 'parte') { parte = p; busca = ''; marcados.clear(); pintar(alvo); }
   else if (a === 'alerta') abrir(achar('alerta', p), alvo);
+  else if (a === 'mensagem') abrirMensagem(achar('mensagem', p), alvo);
   else if (a === 'lote') {
     for (const c of marcados) R.mudar(rasc, 'alerta', achar('alerta', c), k2, k2 === 'ligado' ? !!p : p);
     marcados.clear();
