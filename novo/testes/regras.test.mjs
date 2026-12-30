@@ -336,3 +336,15 @@ test('plataforma: só falha e vencimento perto sobem para Hoje', () => {
   assert.deepEqual(s.map((x) => [x.id, x.nivel, x.linhas.length]), [['rotina', 'agora', 1], ['vencimento', 'semana', 1]]);
   assert.deepEqual(PL.ordenarRotinas(d.rotinas).map((x) => x.codigo), ['a', 'b', 'c']);
 });
+
+const FI = await import('../js/ficha.js');
+test('ficha: limites mostram só o que vale, do mais cheio ao mais vazio', () => {
+  const c = (rotulo, usado, limite, motivo = null) => ({ rotulo, usado, limite, motivo, cota_tipo: 'estoque' });
+  const l = FI.limites([c('A', 1, 10), c('B', 0, 9999), c('C', 0, 10, 'sem_ramo'), c('D', 10, 10), c('E', 9, 10), c('F', 0, null)]);
+  assert.deepEqual(l.map((x) => x.nome + x.tom), ['Dagora', 'Eatencao', 'A']);
+});
+test('ficha: endereço do convite segue o tipo', () => {
+  assert.equal(FI.linkConvite('amigo', 'abc'), 'https://raizpatrimonio.com.br/amigos?c=abc');
+  assert.equal(FI.linkConvite('levantamento', 'abc'), 'https://raizpatrimonio.com.br/levantamento/?c=abc');
+  assert.ok(FI.linkConvite('robo', 'abc').endsWith('R-abc'));
+});

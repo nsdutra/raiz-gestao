@@ -1,4 +1,4 @@
-/* VERSÃO: v1.12.0 (29/12/2026) */
+/* VERSÃO: v1.13.0 (29/12/2026) */
 /* Identidade Café e cobre. Feita para ler no sol: fundo claro, texto quase preto,
    etiquetas cheias. Dourado não entra aqui, é exclusivo da Raiz IA. */
 :root {
@@ -174,6 +174,7 @@ form.copia .so-nova { display: none; }
 .topo-ficha h2 { margin-top: 8px; overflow-wrap: anywhere; } .topo-ficha.do-cliente { background: #ffefe0; border-left: 6px solid var(--cobre); margin: -22px -22px 12px; padding: 18px 22px 14px; }
 textarea { width: 100%; font: inherit; color: inherit; padding: 10px 12px; border: 1px solid var(--linha); border-radius: 10px; background: #fff; resize: vertical; }
 dialog p, dialog li { overflow-wrap: anywhere; } .historia { margin-top: 14px; }
+.pedido { flex: 1 1 100%; padding: 4px 0 10px; } .recuo { padding-left: 34px; } #ficha-mais { margin-top: 14px; } #ficha-mais .secao > summary h2 { font-size: 16px; }
 #busca-regra { margin-top: 14px; max-width: 420px; } #lista-regras h2 { margin: 26px 0 8px; }
 .regra-l { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; border-bottom: 1px solid var(--linha); padding: 12px 0; }
 .regra-l > div { flex: 1 1 260px; } .regra-l > div small { display: block; } .regra-l select { width: 150px; } .regra-l .barra { margin-top: 6px; max-width: 420px; }

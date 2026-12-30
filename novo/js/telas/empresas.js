@@ -1,7 +1,8 @@
-// VERSÃO: v1.4.0 (28/12/2026)
+// VERSÃO: v1.5.0 (29/12/2026)
 import { apagarArquivos, copiarArquivos, gravar, ler, trocarLinksAntigos } from '../banco.js';
 import { FILTROS, PLANOS, RAMOS, RAMOS_PLANO, massas, novaEmpresa, passa, planejar, situacao } from '../empresas.js';
 import { diaLocal } from '../sessoes.js';
+import { abrirConvites, carregarFicha } from './ficha.js';
 import { $, avisar, ddmm, esc, espera, falha, plural } from '../ui.js';
 
 let lista = [];
@@ -26,7 +27,7 @@ function pintar(alvo) {
   const vencidas = lista.filter((e) => passa(e, 'vencidas', hoje)).length;
   marcadas = new Set([...marcadas].filter((id) => lista.some((e) => e.id === id)));
   alvo.innerHTML = `<h1>${vencidas ? plural(vencidas, 'vencida', 'vencidas') : plural(lista.length, 'empresa', 'empresas')}</h1>
-    <p><button class="principal" data-a="nova">Nova empresa</button></p>
+    <p><button class="principal" data-a="nova">Nova empresa</button> <button data-a="convites">Convites</button></p>
     ${antigos.length ? `<p>${plural(antigos.length, 'documento com link antigo', 'documentos com link antigo')}. <button class="texto" data-a="links">Cancelar links</button></p>` : ''}
     <div class="fichas" role="group" aria-label="Filtro">${Object.entries(FILTROS).map(([k, n]) => `<button data-a="filtro" data-p="${k}" aria-pressed="${k === filtro}">${n} ${lista.filter((e) => passa(e, k, hoje)).length}</button>`).join('')}</div>
     ${desfazer ? `<p>${plural(desfazer.length, 'empresa alterada', 'empresas alteradas')}. <button class="texto" data-a="desfazer">Desfazer</button></p>` : ''}
@@ -96,10 +97,10 @@ function confirmarLote(acao, empresas, alvo) {
   $('#dias', d)?.addEventListener('change', (ev) => { planos = planejar(acao, empresas, hoje, Number(ev.target.value)); $('.antes', d).innerHTML = itens(); });
 }
 
-function abrir(e) {
+function abrir(e, alvo) {
   const s = situacao(e, hoje);
   janela(`<h2 id="j-t">${esc(e.nome)}</h2><p><span class="etiqueta ${s.tom}">${s.nome}</span> ${e.massa ? `Matriz de massa: ${RAMOS[e.massa]}` : e.teste ? 'Empresa de teste' : ''}</p>
-    <ul class="simples"><li>Plano: ${esc(e.licenca?.plano || 'nenhum')}, ${data(e.licenca?.expira)}</li><li>Ramos: ${esc(e.ramos.join(', ') || 'nenhum')}</li>
+    <ul class="simples"><li>Plano: ${esc(e.licenca?.plano || 'nenhum')}, ${data(e.licenca?.expira)}</li>
     <li>${plural(e.ativos, 'ativo', 'ativos')}, ${plural(e.contratos, 'contrato', 'contratos')}, ${plural(e.pessoas, 'pessoa', 'pessoas')}</li><li>${e.ultimo_uso ? `Último uso em ${data(e.ultimo_uso)}` : 'Ninguém usou ainda'}</li><li>Cliente desde ${data(e.desde)}</li></ul>
     <div class="fichas"><button data-a="uma" data-k2="prorrogar" data-p="${esc(e.id)}">Prorrogar</button>
     ${e.licenca?.status === 'ativo' ? (e.matriz ? '' : `<button data-a="uma" data-k2="suspender" data-p="${esc(e.id)}">Suspender</button>`) : `<button data-a="uma" data-k2="reativar" data-p="${esc(e.id)}">Reativar</button>`}
@@ -107,7 +108,9 @@ function abrir(e) {
     ${e.teste && !e.matriz ? `<button data-a="massa" data-p="${esc(e.id)}">Matriz de massa</button>` : ''}
     ${e.teste && !e.matriz && !e.massa ? `<button class="perigo" data-a="excluir" data-p="${esc(e.id)}">Excluir</button>` : ''}</div>
     ${e.massa ? '<p class="apoio">Matriz de massa não pode ser excluída.</p>' : e.teste ? '' : '<p class="apoio">Só empresa de teste pode ser excluída.</p>'}
-    <form method="dialog" class="pe"><button>Fechar</button></form>`);
+    <div id="ficha-mais"></div><form method="dialog" class="pe"><button>Fechar</button></form>`);
+  // A lista atrás da janela só é relida quando algo muda.
+  carregarFicha(e, $('#ficha-mais'), async () => { try { await buscar(); pintar(alvo); } catch { /* a ficha já mostra o que foi gravado */ } });
 }
 
 function criar(alvo) {
@@ -216,13 +219,13 @@ export function acaoEmpresas(alvo, el) {
     marcadas[el.checked ? 'add' : 'delete'](el.value);
     pintar(alvo);
     $(`input[value="${el.value}"]`, alvo)?.focus();
-  } else if (a === 'nova') criar(alvo); else if (a === 'links') cancelarLinks(alvo); else if (a === 'filtro') { filtro = p; marcadas.clear(); pintar(alvo); } else if (a === 'todas') {
+  } else if (a === 'nova') criar(alvo); else if (a === 'links') cancelarLinks(alvo); else if (a === 'convites') abrirConvites(janela); else if (a === 'filtro') { filtro = p; marcadas.clear(); pintar(alvo); } else if (a === 'todas') {
     const l = lista.filter((x) => passa(x, filtro, hoje));
     const tudo = l.every((x) => marcadas.has(x.id));
     marcadas = new Set(tudo ? [] : l.map((x) => x.id));
     pintar(alvo);
   } else if (a === 'lote') confirmarLote(p, lista.filter((x) => marcadas.has(x.id)), alvo);
-  else if (a === 'abrir') abrir(e);
+  else if (a === 'abrir') abrir(e, alvo);
   else if (a === 'uma' || a === 'excluir' || a === 'massa') {
     const d = $('#janela');
     d.onclose = null;
