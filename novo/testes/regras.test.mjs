@@ -406,3 +406,22 @@ test('fiscal: escolhe a versão que vale e avisa o fim sem substituta', () => {
   assert.equal(c.atual.valor, 0.9);
   assert.equal(FS.regras([fl({ status: 'proposta', valor: null })], h)[0].estado[1], 'Sem valor');
 });
+
+const VE = await import('../js/vendas.js');
+test('vendas: valor recebido é lido como a pessoa escreveu', () => {
+  assert.deepEqual(['149', '149,00', '149.00', '1.497,00', '1.497', '0', '', 'abc', '10,999'].map(VE.lerReais), [149, 149, 149, 1497, 1497, undefined, undefined, undefined, undefined]);
+});
+test('vendas: só pagamento informado sobe para Hoje', () => {
+  const p = (status, x = {}) => ({ status, cliente_nome: 'Casa A', valor: 69, txid: 'RZ1', ...x });
+  assert.deepEqual(VE.sinais([p('aguardando_pagamento')]), []);
+  const [s] = VE.sinais([p('informado'), p('aguardando_pagamento')]);
+  assert.deepEqual([s.nivel, s.linhas.length], ['agora', 1]);
+  assert.equal(VE.situacao(p('informado', { liberado_em: 'x' }))[1], 'Já liberado');
+});
+test('vendas: oferta grava só o que mudou, e o vazio é igual a sem selo', () => {
+  const o = { titulo: 'Plus', subtitulo: 'Frase', botao: 'Testar', selo: null, publicada: true };
+  assert.deepEqual(VE.mudancas(o, { titulo: 'Plus ', subtitulo: 'Frase', botao: 'Testar', selo: '', publicada: true }), {});
+  const m = VE.mudancas(o, { titulo: 'Plus', subtitulo: '', botao: 'Testar', selo: 'Novo', publicada: false });
+  assert.deepEqual(m, { subtitulo: '', selo: 'Novo', publicada: false });
+  assert.deepEqual(VE.descrever(o, m), ['Frase: “Frase” → “”', 'Selo: “” → “Novo”', 'Sai do site na hora.']);
+});

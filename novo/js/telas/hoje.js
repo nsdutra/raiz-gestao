@@ -1,7 +1,8 @@
-// VERSÃO: v1.3.0 (29/12/2026)
+// VERSÃO: v1.4.0 (29/12/2026)
 import { ler } from '../banco.js';
 import { montarAtencao, NIVEIS } from '../atencao.js';
 import { sinais as sinaisPlataforma } from '../plataforma.js';
+import { sinais as sinaisVendas } from '../vendas.js';
 import { carregarUso } from '../uso-dados.js';
 import { naSemana, resumo, somaDias, diaLocal } from '../sessoes.js';
 import { montarOportunidades, TIPOS } from '../oportunidades.js';
@@ -28,11 +29,11 @@ export async function telaHoje(alvo, eu, aindaAqui) {
   const uso = carregarUso(eu);
   uso.catch(() => {});
 
-  const [sinais, ia, cotas, erros, plat] = await Promise.allSettled([ler('fn_cockpit_atencao'), ler('fn_ia_saude_painel'), ler('fn_empresas_em_limite'), erros7d, ler('fn_plataforma_painel')]);
+  const [sinais, ia, cotas, erros, plat, pag] = await Promise.allSettled([ler('fn_cockpit_atencao'), ler('fn_ia_saude_painel'), ler('fn_empresas_em_limite'), erros7d, ler('fn_plataforma_painel'), ler('fn_gestao_pagamentos_pendentes_v2')]);
   if (!aindaAqui()) return;
   const v = (r) => (r.status === 'fulfilled' ? r.value : []);
-  itens = montarAtencao({ sinais: v(sinais), ia: v(ia), cotas: v(cotas), extras: plat.status === 'fulfilled' ? sinaisPlataforma(plat.value) : [] });
-  const falhas = [[sinais, 'licenças, acessos e notas'], [ia, 'a situação da IA'], [cotas, 'os limites dos planos'], [plat, 'as rotinas e os vencimentos']].filter(([r]) => r.status === 'rejected');
+  itens = montarAtencao({ sinais: v(sinais), ia: v(ia), cotas: v(cotas), extras: [...sinaisVendas(v(pag)), ...(plat.status === 'fulfilled' ? sinaisPlataforma(plat.value) : [])] });
+  const falhas = [[sinais, 'licenças, acessos e notas'], [ia, 'a situação da IA'], [cotas, 'os limites dos planos'], [plat, 'as rotinas e os vencimentos'], [pag, 'os pagamentos de licença']].filter(([r]) => r.status === 'rejected');
   const urgentes = itens.filter((x) => x.nivel === 'agora').length;
   $('#t-hoje').textContent = falhas.length ? 'Leitura incompleta' : urgentes ? plural(urgentes, 'urgente', 'urgentes') : 'Nada urgente';
   $('#b-atencao').innerHTML = falhas.map(([r, q]) => falha(q, r.reason)).join('')

@@ -1,4 +1,4 @@
-// VERSÃO: v1.7.0 (29/12/2026)
+// VERSÃO: v1.8.0 (29/12/2026)
 import { cliente, entrar, quemSou, sair } from './banco.js';
 import { esquecer } from './uso-dados.js';
 import { levarAoClaude, telaHoje } from './telas/hoje.js';
@@ -8,11 +8,12 @@ import { acaoPessoas, telaPessoas } from './telas/pessoas.js';
 import { acaoPlanos, telaPlanos } from './telas/planos.js';
 import { acaoRegras, telaRegras } from './telas/regras.js';
 import { acaoPlataforma, telaPlataforma } from './telas/plataforma.js';
+import { acaoVendas, telaVendas } from './telas/vendas.js';
 import { acaoDemandas, telaDemandas } from './telas/demandas.js';
 import { $ } from './ui.js';
 
-const TELAS = { hoje: telaHoje, uso: telaUso, empresas: telaEmpresas, pessoas: telaPessoas, planos: telaPlanos, regras: telaRegras, plataforma: telaPlataforma, demandas: telaDemandas };
-const ACOES = { empresas: acaoEmpresas, pessoas: acaoPessoas, planos: acaoPlanos, regras: acaoRegras, plataforma: acaoPlataforma, demandas: acaoDemandas };
+const TELAS = { hoje: telaHoje, uso: telaUso, empresas: telaEmpresas, pessoas: telaPessoas, planos: telaPlanos, regras: telaRegras, plataforma: telaPlataforma, vendas: telaVendas, demandas: telaDemandas };
+const ACOES = { empresas: acaoEmpresas, pessoas: acaoPessoas, planos: acaoPlanos, regras: acaoRegras, plataforma: acaoPlataforma, vendas: acaoVendas, demandas: acaoDemandas };
 const agir = (el) => (ACOES[telaAtual()] ?? acaoUso)($('#tela'), el);
 let eu = null;
 let vez = 0;
