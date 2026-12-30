@@ -425,3 +425,8 @@ test('vendas: oferta grava só o que mudou, e o vazio é igual a sem selo', () =
   assert.deepEqual(m, { subtitulo: '', selo: 'Novo', publicada: false });
   assert.deepEqual(VE.descrever(o, m), ['Frase: “Frase” → “”', 'Selo: “” → “Novo”', 'Sai do site na hora.']);
 });
+
+test('atenção: Visão geral que não carregou sobe como urgente, por empresa', () => {
+  const [x] = montarAtencao({ sinais: [{ tipo: 'tela_sem_carregar', tone: 'red', titulo: 'Empresa A', subtitulo: '2 de 5 aberturas' }], ia: [], cotas: [] });
+  assert.deepEqual([x.nivel, x.titulo, x.linhas], ['agora', 'Visão geral não carregou', [['Empresa A', '2 de 5 aberturas']]]);
+});

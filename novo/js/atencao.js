@@ -1,4 +1,4 @@
-// VERSÃO: v1.2.0 (29/12/2026)
+// VERSÃO: v1.3.0 (30/12/2026)
 // Junta os sinais do banco em poucos assuntos, do mais grave ao mais leve. Módulo puro.
 export const NIVEIS = {
   agora: { nome: 'Agora', ordem: 0 },
@@ -9,6 +9,7 @@ export const NIVEIS = {
 // nível, título curto na tela, contexto que vai só no "Levar ao Claude"
 const TIPOS = {
   comportamento_parado: ['agora', 'Função sem responder', 'Quem tentou usar recebeu erro.'],
+  tela_sem_carregar: ['agora', 'Visão geral não carregou', 'O app abriu, mas os cards não apareceram em 20 segundos. Conta as últimas 48 horas.'],
   licenca_vencida: ['agora', 'Licença vencida com acesso', 'A licença acabou, mas a empresa continua usando.'],
   inadimplencia: ['agora', 'Parcela vencida', 'Pagamento combinado que não foi confirmado.'],
   feedback_baixo: ['agora', 'Nota baixa', 'Nota 1 ou 2 nos últimos 30 dias.'],
