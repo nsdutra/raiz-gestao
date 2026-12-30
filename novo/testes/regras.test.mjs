@@ -378,3 +378,31 @@ test('avisos da pessoa: o que impede vem antes, e o desligado na empresa não ap
   assert.deepEqual(FI.avisosPorTema([a(FI.RESUMO, 'Raiz', true), a('x', 'Fiscal', false), a('y', 'Contador', true)]).map(([t, l]) => [t, l.length]), [['Contador', 1]]);
   assert.equal(FI.nomeAviso('Alerta de notas pendentes'), 'Notas pendentes');
 });
+
+const FS = await import('../js/fiscal.js');
+const fl = (x) => ({ id: x.id ?? 'i', chave: 'cbs_teste', versao: 1, tipo_valor: 'percentual', valor: 0.9, valor_texto: null, status: 'vigente', vigencia_inicio: '2026-01-01', vigencia_fim: null, ...x });
+test('fiscal: número é lido como a pessoa escreveu, inclusive 0.9 e 0,9', () => {
+  const n = (t, tipo = 'moeda') => FS.lerValor(fl({ tipo_valor: tipo }), t).valor;
+  assert.deepEqual([n('0,9'), n('0.9'), n('240.000'), n('240.000,50'), n('240000'), n('0.133')], [0.9, 0.9, 240000, 240000.5, 240000, 0.133]);
+  assert.ok(FS.lerValor(fl({}), '120').erro);
+  assert.ok(FS.lerValor(fl({}), 'abc').erro);
+  assert.ok(FS.lerValor(fl({}), '').erro);
+  for (const v of [0.9, 600, 240000, 0.133145]) assert.equal(FS.lerValor(fl({ tipo_valor: 'moeda' }), FS.editavel(fl({ valor: v }))).valor, v);
+});
+test('fiscal: tabela precisa seguir no formato e com os mesmos campos', () => {
+  const t = fl({ tipo_valor: 'texto', valor: null, valor_texto: '{"faixas":[[1,0]],"dependente":2}' });
+  assert.equal(FS.mostrar(t), 'Tabela');
+  assert.match(FS.lerValor(t, '{"faixas":[]}').erro, /dependente/);
+  assert.match(FS.lerValor(t, '{"faixas":').erro, /formato/);
+  assert.equal(FS.lerValor(t, FS.editavel(t)).erro, undefined);
+});
+test('fiscal: escolhe a versão que vale e avisa o fim sem substituta', () => {
+  const h = '2026-12-29';
+  const [a] = FS.regras([fl({ vigencia_fim: '2026-12-31' })], h);
+  assert.deepEqual(a.estado, ['atencao', 'Termina em 31/12']);
+  const [b] = FS.regras([fl({ vigencia_fim: '2026-12-31' }), fl({ versao: 2, valor: 8, vigencia_inicio: '2027-01-01' })], h);
+  assert.deepEqual([b.atual.valor, b.estado[0], FS.inicioMinimo(b)], [0.9, 'ok', '2027-01-02']);
+  const [c] = FS.regras([fl({}), fl({ versao: 2, valor: 8, status: 'revogada', vigencia_inicio: '2027-01-01' })], h);
+  assert.equal(c.atual.valor, 0.9);
+  assert.equal(FS.regras([fl({ status: 'proposta', valor: null })], h)[0].estado[1], 'Sem valor');
+});

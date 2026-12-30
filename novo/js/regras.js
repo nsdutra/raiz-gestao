@@ -1,8 +1,8 @@
-// VERSÃO: v1.1.0 (29/12/2026)
+// VERSÃO: v1.2.0 (29/12/2026)
 // Regras de alertas e conciliação, e mensagens do app. Módulo puro, com testes.
 export const GRAVIDADES = { critico: 'Crítico', atencao: 'Atenção', informativo: 'Informativo' };
 export const MODOS = { automatico: 'Automática', sugerir: 'Sugere', desligada: 'Desligada' };
-export const PARTES = { alertas: 'Alertas', conciliacao: 'Conciliação', mensagens: 'Mensagens', historico: 'Histórico' };
+export const PARTES = { alertas: 'Alertas', conciliacao: 'Conciliação', mensagens: 'Mensagens', fiscal: 'Fiscal', historico: 'Histórico' };
 
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sem = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();

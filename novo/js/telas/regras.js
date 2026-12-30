@@ -1,7 +1,8 @@
-// VERSÃO: v1.1.0 (29/12/2026)
+// VERSÃO: v1.2.0 (29/12/2026)
 import { gravar, ler } from '../banco.js';
 import * as R from '../regras.js';
 import { $, avisar, ddmm, esc, espera, falha, plural } from '../ui.js';
+import { abrirFiscal, buscarFiscal, corpoFiscal, resumoFiscal } from './fiscal.js';
 
 let d = null;
 let parte = 'alertas';
@@ -41,6 +42,7 @@ const linhaMensagem = (m) => {
 };
 
 const corpo = {
+  fiscal: () => corpoFiscal(busca),
   mensagens() {
     const l = d.mensagens.filter((m) => R.contem({ ...m, texto: m.textos.map((t) => `${t.titulo} ${t.texto}`).join(' ') }, busca));
     if (!l.length) return '<p>Nenhuma mensagem com esse texto.</p>';
@@ -78,12 +80,12 @@ function pintar(alvo) {
   const off = d.alertas.filter((a) => !a.ligado).length;
   alvo.innerHTML = `<h1>Regras</h1><div class="fichas" role="group" aria-label="Parte">${Object.entries(R.PARTES).map(([k, n]) => `<button data-a="parte" data-p="${k}" aria-pressed="${k === parte}">${n}</button>`).join('')}</div>
     ${parte === 'historico' ? '' : `<input type="search" id="busca-regra" placeholder="Buscar" aria-label="Buscar regra" value="${esc(busca)}">`}
-    <p class="apoio">${{ alertas: `${d.alertas.length} alertas, ${plural(off, 'desligado', 'desligados')}. Valem para todas as empresas.`, conciliacao: 'Valem para as próximas importações, em todas as empresas.', mensagens: 'Janelas que o app mostra sozinho, em todas as empresas.', historico: '' }[parte]}</p>
+    <p class="apoio">${{ alertas: `${d.alertas.length} alertas, ${plural(off, 'desligado', 'desligados')}. Valem para todas as empresas.`, conciliacao: 'Valem para as próximas importações, em todas as empresas.', mensagens: 'Janelas que o app mostra sozinho, em todas as empresas.', fiscal: parte === 'fiscal' ? resumoFiscal() : '', historico: '' }[parte]}</p>
     <div id="lista-regras">${corpo[parte]()}</div><div id="barra-regras">${barra()}</div>`;
   $('#busca-regra', alvo)?.addEventListener('input', (ev) => { busca = ev.target.value; repintar(alvo); });
 }
 
-const buscar = async () => { d = await ler('fn_regras_painel'); };
+const buscar = async () => { [d] = await Promise.all([ler('fn_regras_painel'), buscarFiscal()]); };
 
 export async function telaRegras(alvo, eu, aindaAqui) {
   alvo.innerHTML = `<h1>Regras</h1>${espera('Lendo')}`;
@@ -186,6 +188,7 @@ export function acaoRegras(alvo, el) {
     alvo.querySelector(`select[data-p="${p}"]`)?.focus({ preventScroll: true });
   } else if (a === 'parte') { parte = p; busca = ''; marcados.clear(); pintar(alvo); }
   else if (a === 'alerta') abrir(achar('alerta', p), alvo);
+  else if (a === 'fiscal') abrirFiscal(p, janela, () => { if (parte === 'fiscal' && $('#lista-regras', alvo)) pintar(alvo); });
   else if (a === 'mensagem') abrirMensagem(achar('mensagem', p), alvo);
   else if (a === 'lote') {
     for (const c of marcados) R.mudar(rasc, 'alerta', achar('alerta', c), k2, k2 === 'ligado' ? !!p : p);

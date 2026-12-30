@@ -1,4 +1,4 @@
-// VERSÃO: v1.15.0 (29/12/2026)
+// VERSÃO: v1.16.0 (29/12/2026)
 // Única porta para o banco. Leitura e gravação têm listas fechadas e separadas.
 // A chave abaixo é pública por desenho: quem protege os dados são as travas do banco.
 const URL_BANCO = 'https://oduwpttbbemypiypjsux.supabase.co';
@@ -25,6 +25,13 @@ export async function ler(funcao, parametros = {}) {
   return data ?? [];
 }
 
+// Regras fiscais: valores públicos da lei, com leitura liberada pelo banco a quem tem login.
+export async function lerRegrasFiscais() {
+  const { data, error } = await cliente.from('fiscal_parametros').select('*');
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 // Função de gravação e o esquema onde ela vive. Todas conferem o master e registram quem fez.
 const GRAVACOES = {
   fn_gestao_licenca_ajustar: 'public', fn_apagar_empresa_completa: 'public', fn_empresa_teste_definir: 'gestao',
@@ -33,7 +40,7 @@ const GRAVACOES = {
   fn_ramo_licenca_definir: 'gestao', fn_convite_pessoal_criar: 'gestao',
   fn_empresa_tema_alertas_definir: 'public', fn_rotina_empresa_ligar: 'public', fn_rotina_empresa_desligar: 'public',
   fn_comunicacoes_proativas_definir: 'gestao', fn_pessoa_comunicacoes_definir: 'gestao', fn_pessoa_alertas_ramos_definir: 'gestao',
-  fn_regra_definir: 'gestao', fn_ia_limite_definir: 'gestao', fn_plataforma_vencimento_salvar: 'gestao',
+  fn_regra_definir: 'gestao', fn_fiscal_parametro_versionar: 'gestao', fn_fiscal_parametro_status: 'gestao', fn_ia_limite_definir: 'gestao', fn_plataforma_vencimento_salvar: 'gestao',
   fn_demanda_criar: 'public', fn_demanda_atualizar: 'public', fn_demanda_responder: 'public', fn_demanda_encerrar: 'public', fn_demanda_reabrir: 'public', fn_demanda_teste_tratar: 'public',
 };
 
