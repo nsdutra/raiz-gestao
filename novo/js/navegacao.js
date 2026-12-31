@@ -1,4 +1,4 @@
-// VERSÃO: v1.2.0 (28/12/2026)
+// VERSÃO: v1.3.0 (31/12/2026)
 // Regras puras da navegação no app: o banco guarda códigos de tela, aqui eles viram nomes.
 const NOMES = {
   hoje: 'Hoje', 'hoje.minha_gestao': 'Hoje, Minha gestão', 'hoje.raio_x': 'Hoje, Raio-X', ativos: 'Patrimônio',
@@ -19,9 +19,17 @@ const NOMES = {
 // Código sem nome aparece legível, nunca some: tela nova do app não depende desta lista.
 export function nomeDaTela(codigo) {
   if (Object.hasOwn(NOMES, codigo)) return NOMES[codigo];
-  const t = String(codigo ?? '').replace(/^i\./, '').replace(/[._-]+/g, ' ').trim();
+  const t = String(codigo ?? '').replace(/^(i|form)\./, '').replace(/[._-]+/g, ' ').trim();
   return t ? t[0].toUpperCase() + t.slice(1) : 'Sem nome';
 }
+
+const FINANCEIRO = new Set(['resumo', 'mensal', 'saidas', 'conciliacao', 'inadimplencia', 'recebimento-detalhe', 'socios', 'regras-conciliacao']);
+const LISTA_DA_FICHA = { 'ativos.ficha-ativo': 'ativos', 'ativos.ficha-item-controle': 'ativos', 'imovel-ficha': 'imoveis', 'contrato-ficha': 'contratos' };
+
+// Telas da mesma área, abertas em seguida, são uma etapa só.
+export const areaDaTela = (codigo) => (FINANCEIRO.has(codigo) ? 'Financeiro' : /^hoje(\.|$)/.test(codigo ?? '') ? 'Hoje' : nomeDaTela(codigo));
+// A lista de onde se abre a ficha, ou undefined quando a tela não é ficha.
+export const fichaDe = (codigo) => LISTA_DA_FICHA[codigo];
 
 // Linhas do banco em ordem, com códigos de mesmo nome somados.
 export function maisAbertas(linhas) {

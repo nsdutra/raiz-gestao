@@ -1,4 +1,4 @@
-/* VERSÃO: v1.17.0 (30/12/2026) */
+/* VERSÃO: v1.18.0 (31/12/2026) */
 /* Identidade Café e cobre. Feita para ler no sol: fundo claro, texto quase preto,
    etiquetas cheias. Dourado não entra aqui, é exclusivo da Raiz IA. */
 :root {
@@ -186,6 +186,24 @@ dialog pre { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; ma
 .regra-l { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; border-bottom: 1px solid var(--linha); padding: 12px 0; }
 .regra-l > div { flex: 1 1 260px; } .regra-l > div small { display: block; } .regra-l select { width: 150px; } .regra-l .barra { margin-top: 6px; max-width: 420px; }
 
+/* jornada: dias à vista e linha do tempo das etapas */
+.faixa-j { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 16px 0 8px; } .faixa-j span { font-weight: 600; } .faixa-j button { width: 46px; padding: 0; font-size: 22px; line-height: 1; }
+.dias { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 5px; }
+.dias button { padding: 5px 0; min-height: 54px; line-height: 1.2; border-color: #e3d8cc; } .dias button small { display: block; font-weight: 400; font-size: 11.5px; color: inherit; }
+.dias button.usou { border: 2px solid var(--cafe); } .dias button:disabled { border-color: transparent; background: none; font-weight: 400; }
+.dia-j { max-width: 800px; margin-top: 34px; } .dia-j > h2 { margin: 0; } .dia-j > p, .nada-j { color: var(--apoio); } .nada-j { padding: 26px 0; } .dia-j > button { margin-top: 12px; }
+.dia-j .empresa-j { color: var(--cobre); font-size: 16.5px; margin: 22px 0 4px; }
+.etapa { display: grid; grid-template-columns: 46px 20px minmax(0, 1fr); gap: 0 10px; } .etapa > time { padding-top: 13px; font-size: 14px; color: var(--apoio); font-variant-numeric: tabular-nums; }
+.trilho { position: relative; } .trilho::before { content: ""; position: absolute; left: 9px; top: 0; bottom: 0; width: 2px; background: #e3d8cc; }
+.etapa:first-child .trilho::before { top: 22px; } .etapa:last-child .trilho::before { bottom: auto; height: 22px; } .etapa:only-child .trilho::before { display: none; }
+.trilho i { position: absolute; left: 2px; top: 15px; width: 16px; height: 16px; border-radius: 50%; background: var(--fundo); border: 3px solid var(--linha); }
+.etapa.certo i { background: var(--verde); border-color: var(--verde); } .etapa.parou i { background: var(--cobre); border-color: var(--cobre); } .etapa.erro i { background: var(--vermelho); border-color: var(--vermelho); }
+.passo-j { padding: 10px 0 14px; border-bottom: 1px solid #e3d8cc; } .etapa:last-child .passo-j { border: 0; } .passo-j > p { color: var(--apoio); margin: 3px 0 0; overflow-wrap: anywhere; }
+.cabeca-j { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; } .cabeca-j h3 { overflow-wrap: anywhere; } .cabeca-j small { margin-left: auto; white-space: nowrap; }
+.etapa .selo { background: var(--suave); color: var(--apoio); } .etapa.certo .selo { background: var(--verde); color: #fff; } .etapa.parou .selo { background: var(--cobre); color: #fff; } .etapa.erro .selo { background: var(--vermelho); color: #fff; }
+.chance { background: #ffefe0; border-radius: 10px; padding: 10px 13px; margin-top: 9px; } .chance b { color: var(--cobre); } .chance p { margin: 2px 0 0; }
+.conta-j { text-align: right; font-size: 13.5px; color: var(--apoio); } .conta-j b { display: block; color: var(--cobre); font-weight: 600; }
+
 @media (min-width: 861px) and (max-width: 1340px) { nav { gap: 0; margin-right: 4px; } nav button { padding: 0 9px; gap: 6px; font-size: 13px; } nav svg { width: 18px; height: 18px; } }
 @media (min-width: 861px) and (max-width: 1120px) { nav svg { display: none; } header > a { display: none; } nav button { padding: 0 7px; } }
 @media (max-width: 860px) {
@@ -198,6 +216,7 @@ dialog pre { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; ma
   .lote { bottom: 78px; }
   #tela { padding-top: 22px; padding-bottom: 120px; }
 }
+@media (max-width: 620px) { .dias { grid-template-columns: repeat(7, minmax(0, 1fr)); } .etapa { grid-template-columns: 42px 18px minmax(0, 1fr); gap: 0 8px; } }
 @media (max-width: 560px) {
   .numeros { grid-template-columns: minmax(0, 1fr); }
   .filtros { grid-template-columns: minmax(0, 1fr); }

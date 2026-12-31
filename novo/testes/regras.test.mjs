@@ -8,6 +8,7 @@ import * as P from '../js/planos.js';
 import * as D from '../js/demandas.js';
 import { montarAtencao } from '../js/atencao.js';
 import { alvosDaLeitura, maisAbertas, noFiltro, nomeDaTela, porEmpresa } from '../js/navegacao.js';
+import * as J from '../js/jornada.js';
 
 const ana = { id: '1', nome: 'Ana Exemplo', chave: 'ana exemplo', empresa: 'Empresa A' };
 const ev = (hora, origem, item, detalhe = null) => ({ quando: `2026-03-10T${hora}:00-03:00`, origem, item, detalhe });
@@ -474,4 +475,70 @@ test('catálogos: alteração conta o antes e o depois com nomes', () => {
   const a = (detalhe) => CA.alteracao(painel(), { em: 'x', quem: null, detalhe });
   assert.deepEqual(a({ catalogo: 'ativo_tipos', chave: 'casa', mudou: { ramos_extra: { de: [], para: ['agro'] } } }).linhas, ['Também serve em: nada → Agro']);
   assert.deepEqual(a({ catalogo: 'operacao_modelos', chave: 'aluguel', mudou: { tipos: { de: { casa: 'uso' }, para: { casa: 'uso', fazenda: 'uso' } } } }).linhas, ['Fazenda: não valia → uso']);
+});
+
+const nav = (hora, item, dados) => ({ ...ev(hora, 'app_nav', item), dados: { canal: 'app', ...dados } });
+const tl = (hora, codigo, segundos, via = 'tela') => nav(hora, 'nav.tela', { tela: codigo, segundos, via });
+const etapas = (...l) => J.etapasDaSessao(um(...l));
+
+test('navegação conta como uso, sem virar função', () => {
+  const s = um(tl('10:00', 'hoje', undefined, 'abertura'), tl('10:09', 'alertas', 540));
+  assert.deepEqual([s.resultado, s.minutos, s.funcoes.length], ['olhou', 9, 0]);
+  assert.equal(um(tl('10:00', 'hoje', undefined, 'abertura')).resultado, 'entrou');
+  assert.equal(um(tl('10:00', 'alertas'), ev('10:01', 'app', 'Recibo')).resultado, 'concluiu');
+});
+test('o que a Raiz fez pela pessoa não é uso dela', () => {
+  assert.equal(montarSessoes([{ ...ev('10:00', 'app', 'Favorito'), dados: { canal: 'claude' } }], ana).length, 0);
+});
+test('jornada: lista e ficha são uma etapa, com o tempo da ficha', () => {
+  const l = etapas(ev('10:00', 'app_login', 'login'), tl('10:00', 'hoje', undefined, 'abertura'), tl('10:01', 'ativos', 60), tl('10:02', 'ativos.ficha-ativo', 16), tl('10:03', 'alertas', 57));
+  assert.deepEqual(l.map((x) => [x.titulo, x.segundos]), [['Entrou no app', 0], ['Ficha do ativo', 57], ['Alertas', 0]]);
+  assert.match(l[1].texto, /não diz qual.*16 s/);
+  const [x] = etapas(nav('10:00', 'nav.tela', { tela: 'ativos.ficha-ativo', bem: 'Sítio Exemplo' }));
+  assert.equal(x.titulo, 'Sítio Exemplo');
+});
+test('jornada: telas da mesma área se juntam e a passagem rápida vira frase', () => {
+  const l = etapas(tl('10:00', 'alertas'), tl('10:01', 'resumo', 4), tl('10:02', 'mensal', 50), tl('10:03', 'hoje', 9));
+  assert.deepEqual(l.map((x) => [x.titulo, x.segundos, x.r]), [['Financeiro', 59, 'olhou'], ['Hoje', 0, 'olhou']]);
+  assert.match(l[0].texto, /resumo do mês e recebimentos do mês.*passou por Alertas/);
+});
+test('jornada: formulário sem gravar é oportunidade; gravado, não', () => {
+  const [, x] = etapas(tl('10:00', 'alertas'), nav('10:02', 'nav.painel', { tela: 'form.novo_recibo', resultado: 'desistiu', segundos: 23 }));
+  assert.deepEqual([x.titulo, x.r, x.segundos, x.ops[0].tipo], ['Novo recibo', 'parou', 23, 'sem_salvar']);
+  const l = etapas(ev('10:01', 'app', 'Recibo'), nav('10:01', 'nav.painel', { tela: 'form.novo_recibo', resultado: 'gravou', segundos: 40 }));
+  assert.deepEqual(l.map((y) => [y.titulo, y.r, y.segundos, y.ops.length]), [['Recibo', 'certo', 40, 0]]);
+});
+test('jornada: abertura acima de 8 s e visita sem ação são oportunidade', () => {
+  const login = (t) => ({ ...ev('10:00', 'app_login', 'login'), dados: { abertura_ms: t } });
+  const tipos = (t) => etapas(login(t), tl('10:00', 'hoje', undefined, 'abertura'), tl('10:05', 'alertas', 300)).map((x) => x.ops.map((o) => o.tipo));
+  assert.deepEqual(tipos(9900), [['lento'], ['sem_acao']]);
+  assert.deepEqual(tipos(7900), [[], ['sem_acao']]);
+});
+test('jornada: sem telas gravadas não se diz que a pessoa não fez nada', () => {
+  const [x] = etapas(ev('10:00', 'app_login', 'login'));
+  assert.deepEqual([x.r, x.ops.length], ['semtela', 0]);
+});
+test('jornada: menu que levou à função não é etapa; menu abandonado é', () => {
+  const menu = { ...ev('10:00', 'bot', 'mensagem', 'menu · aguardando_resposta'), etapa: 'menu_inicial', robo: 'Olá!\n1️⃣ Recibo' };
+  assert.deepEqual(etapas(menu, ev('10:01', 'bot', 'Recibo', 'menu')).map((x) => [x.titulo, x.r]), [['Robô: Recibo', 'certo']]);
+  assert.deepEqual(etapas(menu).map((x) => [x.r, x.ops.length]), [['parou', 1]]);
+});
+test('jornada: robô que responde "Não entendi" é erro', () => {
+  const [x] = etapas({ ...ev('10:00', 'bot', 'mensagem', 'menu · aguardando_resposta'), etapa: 'outra', robo: 'Não entendi, responda um número.' });
+  assert.deepEqual([x.r, x.ops[0].tipo], ['erro', 'sem_resolver']);
+});
+test('jornada: a função que o robô executou não aparece duas vezes', () => {
+  assert.equal(etapas(ev('10:00', 'bot', 'Recibo', 'menu'), { ...ev('10:00', 'app', 'Recibo'), dados: { canal: 'whatsapp_bot' } }).length, 1);
+});
+test('jornada: empresas ficam em blocos separados, dia mais novo primeiro', () => {
+  const a = montarSessoes([ev('10:00', 'app', 'Recibo')], ana);
+  const b = montarSessoes([ev('09:00', 'app', 'Recibo')], { ...ana, id: '2', empresa: 'Empresa B' });
+  const c = montarSessoes([{ quando: '2026-03-12T10:00:00-03:00', origem: 'app', item: 'Recibo' }], ana);
+  assert.deepEqual(J.jornada([...a, ...b, ...c]).map((d) => [d.dia, d.blocos.map((x) => x.empresa)]), [['2026-03-12', ['Empresa A']], ['2026-03-10', ['Empresa B', 'Empresa A']]]);
+  assert.deepEqual(J.contar([{ r: 'erro', ops: [1] }, { r: 'certo', ops: [] }]), { etapas: 2, certo: 1, olhou: 0, semtela: 0, ruim: 1, ops: 1 });
+  assert.equal(J.duracao(74), '1 min 14 s');
+});
+test('jornada: lançamento em lote não vira uma etapa por linha', () => {
+  const l = etapas(ev('10:00', 'app', 'compra.registrar'), ev('10:00', 'app', 'valor.registrar'), ev('10:00', 'app', 'compra.registrar'), ev('10:20', 'app', 'valor.registrar'));
+  assert.deepEqual(l.map((x) => [x.titulo, x.texto]), [['Compra registrar', '2 vezes.'], ['Valor registrar', '2 vezes.']]);
 });

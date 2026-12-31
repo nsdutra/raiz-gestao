@@ -1,4 +1,4 @@
-// VERSÃO: v1.1.0 (27/12/2026)
+// VERSÃO: v1.2.0 (31/12/2026)
 // Traduz cada registro em uma frase que se entende. Módulo puro, com testes.
 export const OCULTAS = new Set(['empresa_fixada', 'empresa_principal', 'pendencia_guardada', 'calendario_pedido']);
 const DO_SISTEMA = new Set(['comercial.aviso_cadastro', 'documentos.resumo']);
@@ -24,7 +24,7 @@ export function descrever(e) {
   const d = e.dados || {};
   const partes = String(e.detalhe || '').split(' · ');
   if (e.origem === 'app_login') return { quem: 'App', texto: 'Entrou' };
-  if (e.origem === 'comunicacao' || DO_SISTEMA.has(e.item)) return null;
+  if (e.origem === 'comunicacao' || e.origem === 'app_nav' || DO_SISTEMA.has(e.item)) return null;
   if (e.item === 'bot.abrir_whatsapp') return { quem: 'App', texto: 'Abriu o robô pelo app' };
   if (d.oculto) return { quem: e.origem === 'bot' ? 'Robô' : 'App', texto: `${e.item}: conteúdo de saúde, não exibido` };
   if (e.origem !== 'bot') {

@@ -1,4 +1,4 @@
-// VERSÃO: v1.3.0 (27/12/2026)
+// VERSÃO: v1.4.0 (31/12/2026)
 // Regras de uso: transforma eventos soltos em sessões com resultado.
 // Módulo puro (sem tela e sem banco), coberto por testes em /novo/testes.
 
@@ -13,6 +13,7 @@ export const RESULTADOS = {
   erro: { nome: 'Deu erro', tom: 'agora' },
   nao_entendeu: { nome: 'Robô não entendeu', tom: 'agora' },
   conversou: { nome: 'Só conversou', tom: 'neutro' },
+  olhou: { nome: 'Só olhou', tom: 'neutro' },
   entrou: { nome: 'Só entrou', tom: 'neutro' },
 };
 
@@ -20,10 +21,14 @@ export const resolveu = (r) => r === 'concluiu' || r === 'outro';
 
 const GENERICO = new Set(['mensagem', 'mensagem de voz']);
 // Registros que o sistema grava sozinho, ou que não são uma tarefa da pessoa.
-const NAO_E_TAREFA = new Set([
+export const NAO_E_TAREFA = new Set([
   'comercial.aviso_cadastro', 'bot.abrir_whatsapp', 'contratacao.whatsapp_aberto',
   'documentos.resumo', 'novidades.raiz', 'Novidades do Raiz', 'feedback.registrar', 'Pesquisa de satisfação',
 ]);
+
+// Feito pela Raiz ou por rotina no nome da pessoa: não é uso dela.
+const DE_FORA = new Set(['claude', 'automacao', 'motor_documental']);
+export const DO_ROBO = new Set(['bot', 'whatsapp', 'whatsapp_bot']);
 
 export const diaLocal = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: FUSO }).format(new Date(d));
 
@@ -50,16 +55,17 @@ export function semanas(hoje, n) {
 // Aqui o robô já entregou o que a pessoa pediu e só ofereceu o próximo passo.
 const JA_ENTREGOU = /^(agenda_navegar|pos_|nps_|novidade_pos|cobrar_pos)/;
 
-function estadoDoEvento(ev) {
+export function estadoDoEvento(ev) {
   const partes = String(ev.detalhe || '').split(' · ');
   if (partes.includes('erro')) return 'erro';
-  if (partes.includes('nao_identificado')) return 'nao_entendeu';
+  if (partes.includes('nao_identificado') || /^não entendi/i.test(ev.robo || '')) return 'nao_entendeu';
   if (partes.includes('aguardando_resposta')) return JA_ENTREGOU.test(ev.etapa || '') ? 'concluiu' : 'parou';
   return 'concluiu';
 }
 
 function fechar(eventos, pessoa) {
-  const uteis = eventos.filter((e) => e.origem !== 'app_login' && e.origem !== 'comunicacao'
+  const navegou = eventos.filter((e) => e.origem === 'app_nav');
+  const uteis = eventos.filter((e) => e.origem !== 'app_login' && e.origem !== 'comunicacao' && e.origem !== 'app_nav'
     && !NAO_E_TAREFA.has(e.item));
   // Leitura por IA é etapa do caminho, não entrega: sozinha não conclui.
   const etapas = new Set(uteis.filter((e) => e.origem === 'app_ia').map((e) => e.item));
@@ -93,10 +99,11 @@ function fechar(eventos, pessoa) {
   const soltos = uteis.filter((e) => GENERICO.has(e.item)).map(estadoDoEvento);
   let resultado;
   if (tem('concluiu')) resultado = !funcoes.every((f) => resolveu(f.estado)) ? 'parte' : tem('outro') ? 'outro' : 'concluiu';
-  else if (tem('erro') || soltos.includes('erro')) resultado = 'erro';
+  else if (tem('erro') || soltos.includes('erro') || navegou.some((e) => e.dados?.resultado === 'erro')) resultado = 'erro';
   else if (tem('nao_entendeu') || soltos.includes('nao_entendeu')) resultado = 'nao_entendeu';
-  else if (tem('parou')) resultado = 'parou';
-  else resultado = eventos.some((e) => e.origem === 'bot') ? 'conversou' : 'entrou';
+  else if (tem('parou') || navegou.some((e) => e.dados?.resultado === 'desistiu')) resultado = 'parou';
+  else if (eventos.some((e) => e.origem === 'bot')) resultado = 'conversou';
+  else resultado = navegou.some((e) => e.item === 'nav.painel' || (e.item === 'nav.tela' && e.dados?.via !== 'abertura')) ? 'olhou' : 'entrou';
 
   const app = eventos.some((e) => e.origem.startsWith('app'));
   const bot = eventos.some((e) => e.origem === 'bot');
@@ -112,7 +119,7 @@ function fechar(eventos, pessoa) {
 export function montarSessoes(eventos, pessoa) {
   // Aviso que o robô mandou sozinho não é uso da pessoa.
   const lista = eventos
-    .filter((e) => e.origem !== 'bot_envio')
+    .filter((e) => e.origem !== 'bot_envio' && !DE_FORA.has(e.dados?.canal))
     .sort((a, b) => new Date(a.quando) - new Date(b.quando));
   const grupos = [];
   let atual = [];
