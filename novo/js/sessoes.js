@@ -1,4 +1,4 @@
-// VERSÃO: v1.4.0 (31/12/2026)
+// VERSÃO: v1.5.0 (31/12/2026)
 // Regras de uso: transforma eventos soltos em sessões com resultado.
 // Módulo puro (sem tela e sem banco), coberto por testes em /novo/testes.
 
@@ -63,16 +63,21 @@ export function estadoDoEvento(ev) {
   return 'concluiu';
 }
 
+// Pergunta escrita ou falada à Raiz IA dentro do app.
+export const perguntou = (e) => e.origem === 'app_ia' && Boolean(e.dados?.escreveu);
+export const iaNaoSoube = (e) => Boolean(e.dados?.falhou) || String(e.detalhe || '').split(' · ').some((p) => ['erro', 'bloqueado', 'nao_identificado'].includes(p))
+  || (e.dados?.intencoes || []).includes('nao_entendi') || (!e.dados?.sugeriu?.length && !e.dados?.intencoes?.length);
+
 function fechar(eventos, pessoa) {
   const navegou = eventos.filter((e) => e.origem === 'app_nav');
   const uteis = eventos.filter((e) => e.origem !== 'app_login' && e.origem !== 'comunicacao' && e.origem !== 'app_nav'
     && !NAO_E_TAREFA.has(e.item));
   // Leitura por IA é etapa do caminho, não entrega: sozinha não conclui.
-  const etapas = new Set(uteis.filter((e) => e.origem === 'app_ia').map((e) => e.item));
+  const etapas = new Set(uteis.filter((e) => e.origem === 'app_ia' && !perguntou(e)).map((e) => e.item));
   const porFuncao = new Map();
   for (const e of uteis) {
     if (GENERICO.has(e.item)) continue;
-    const estado = etapas.has(e.item) && e.origem !== 'bot' ? 'parou' : estadoDoEvento(e);
+    const estado = perguntou(e) ? (iaNaoSoube(e) ? 'nao_entendeu' : 'concluiu') : etapas.has(e.item) && e.origem !== 'bot' ? 'parou' : estadoDoEvento(e);
     const canal = e.origem === 'bot' ? 'robô' : 'app';
     const antes = porFuncao.get(e.item);
     // Vale o último estado; quem já concluiu não volta atrás.
@@ -103,7 +108,7 @@ function fechar(eventos, pessoa) {
   else if (tem('nao_entendeu') || soltos.includes('nao_entendeu')) resultado = 'nao_entendeu';
   else if (tem('parou') || navegou.some((e) => e.dados?.resultado === 'desistiu')) resultado = 'parou';
   else if (eventos.some((e) => e.origem === 'bot')) resultado = 'conversou';
-  else resultado = navegou.some((e) => e.item === 'nav.painel' || (e.item === 'nav.tela' && e.dados?.via !== 'abertura')) ? 'olhou' : 'entrou';
+  else resultado = navegou.some((e) => e.item === 'nav.painel' || String(e.item).startsWith('ajuda.') || (e.item === 'nav.tela' && e.dados?.via !== 'abertura')) ? 'olhou' : 'entrou';
 
   const app = eventos.some((e) => e.origem.startsWith('app'));
   const bot = eventos.some((e) => e.origem === 'bot');

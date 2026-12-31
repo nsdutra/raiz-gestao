@@ -1,4 +1,4 @@
-// VERSÃO: v1.0.0 (28/12/2026)
+// VERSÃO: v1.1.0 (31/12/2026)
 // Regras de Pessoas e acessos. Módulo puro, com testes.
 import { chaveDe } from './pessoas.js';
 
@@ -10,17 +10,19 @@ export const nomePerfil = (p) => PERFIS[p] || (DA_RAIZ.has(p) ? 'Equipe Raiz' : 
 const igual = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
 // O que precisa de olho humano. Lista vazia = nada a conferir.
-export function pendencias(p) {
+// Quem já usou o login em outra empresa não é um acesso parado.
+export const usouEmOutra = (p, lista) => !p.login_ultimo && lista.some((x) => x.login_id === p.login_id && x.login_ultimo);
+export function pendencias(p, lista = []) {
   if (!p.pessoa_id) return ['Login sem cadastro em nenhuma empresa'];
   if (!p.login_id) return [];
   return [
     p.email && !igual(p.email, p.login_email) && 'O e-mail do cadastro é diferente do login',
-    !p.login_ultimo && 'Nunca entrou',
+    !p.login_ultimo && !usouEmOutra(p, lista) && 'Nunca entrou',
   ].filter(Boolean);
 }
 
-export function passa(p, filtro) {
-  if (filtro === 'conferir') return pendencias(p).length > 0;
+export function passa(p, filtro, lista = []) {
+  if (filtro === 'conferir') return pendencias(p, lista).length > 0;
   if (!p.pessoa_id) return false;
   if (filtro === 'com') return Boolean(p.login_id);
   if (filtro === 'sem') return !p.login_id;

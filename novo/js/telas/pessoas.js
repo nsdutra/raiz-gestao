@@ -1,6 +1,6 @@
-// VERSÃO: v1.1.0 (29/12/2026)
+// VERSÃO: v1.2.0 (31/12/2026)
 import { enviarLinkDeSenha, gravar, ler } from '../banco.js';
-import { FILTROS, PERFIS, achou, acoes, mesmosLogins, nomePerfil, passa, pendencias, ultimoAdmin } from '../acessos.js';
+import { FILTROS, PERFIS, achou, acoes, mesmosLogins, nomePerfil, passa, pendencias, ultimoAdmin, usouEmOutra } from '../acessos.js';
 import { porEmpresa } from '../navegacao.js';
 import { diaLocal } from '../sessoes.js';
 import { $, avisar, ddmm, esc, espera, falha, plural } from '../ui.js';
@@ -17,28 +17,28 @@ const SOLTOS = 'Logins sem cadastro';
 // com o ano: o último acesso pode ser antigo
 const em = (d) => { const x = diaLocal(d); return `em ${ddmm(x)}/${x.slice(0, 4)}`; };
 const chave = (p) => p.pessoa_id || p.login_id;
-const entrou = (p) => (p.login_ultimo ? `Entrou ${em(p.login_ultimo)}` : 'Nunca entrou');
+const entrou = (p) => (p.login_ultimo ? `Último acesso ${em(p.login_ultimo)}` : usouEmOutra(p, lista) ? 'Ainda não entrou nesta empresa' : 'Nunca entrou');
 
 const linha = (p) => {
-  const pend = pendencias(p);
+  const pend = pendencias(p, lista);
   const etiqueta = pend.length ? ['atencao', 'Conferir'] : p.login_id ? ['ok', 'Com login'] : ['', 'Sem login'];
   return `<li class="pessoa"><button class="nome" data-a="pessoa" data-p="${esc(chave(p))}">${esc(p.nome || p.login_email)}<small>${p.pessoa_id ? esc(nomePerfil(p.perfil)) : 'Sem empresa'}. ${p.login_id ? entrou(p) : 'Não entra no app'}${pend.length ? `. ${esc(pend.filter((x) => x !== 'Nunca entrou').join('. '))}` : ''}</small></button>
     <span class="etiqueta ${etiqueta[0]}">${etiqueta[1]}</span></li>`;
 };
 
 function grupos() {
-  const l = lista.filter((p) => passa(p, filtro) && achou(p, busca));
+  const l = lista.filter((p) => passa(p, filtro, lista) && achou(p, busca));
   if (!l.length) return '<p>Ninguém neste filtro.</p>';
   const tudoAberto = filtro === 'conferir' || Boolean(busca);
   return `<div class="secoes">${porEmpresa(l, (p) => p.nome_empresa || SOLTOS).map(([e, g]) => `<details class="secao" data-emp="${esc(e)}"${tudoAberto || abertas.has(e) ? ' open' : ''}><summary><h2>${esc(e)}</h2><b>${g.length}</b></summary><div><ul class="lista">${g.map(linha).join('')}</ul></div></details>`).join('')}</div>`;
 }
 
 function pintar(alvo) {
-  const n = lista.filter((p) => passa(p, 'conferir')).length;
+  const n = lista.filter((p) => passa(p, 'conferir', lista)).length;
   const logins = new Set(lista.filter((p) => p.login_id).map((p) => p.login_id)).size;
   alvo.innerHTML = `<h1>${n ? `${n} para conferir` : 'Acessos em ordem'}</h1>
     <p class="abre">${plural(lista.filter((p) => p.pessoa_id).length, 'cadastro', 'cadastros')} e ${plural(logins, 'login', 'logins')}. A mesma pessoa pode ter um cadastro em cada empresa.</p>
-    <div class="fichas" role="group" aria-label="Filtro">${Object.entries(FILTROS).map(([k, t]) => `<button data-a="filtro" data-p="${k}" aria-pressed="${k === filtro}">${t} ${lista.filter((p) => passa(p, k)).length}</button>`).join('')}</div>
+    <div class="fichas" role="group" aria-label="Filtro">${Object.entries(FILTROS).map(([k, t]) => `<button data-a="filtro" data-p="${k}" aria-pressed="${k === filtro}">${t} ${lista.filter((p) => passa(p, k, lista)).length}</button>`).join('')}</div>
     <p><input type="search" id="busca-pessoa" value="${esc(busca)}" placeholder="Nome, empresa ou e-mail" aria-label="Buscar pessoa"></p>
     <div id="grupos">${grupos()}</div>`;
   $('#busca-pessoa', alvo).addEventListener('input', (ev) => { busca = ev.target.value; $('#grupos', alvo).innerHTML = grupos(); });
@@ -70,7 +70,7 @@ function janela(html, aoFechar) {
 }
 
 function abrir(p) {
-  const pend = pendencias(p);
+  const pend = pendencias(p, lista);
   const outros = mesmosLogins(lista, p).filter((x) => x.pessoa_id && x.pessoa_id !== p.pessoa_id);
   const pode = acoes(p, meuLogin);
   const porque = !p.pessoa_id ? 'Para usar este login, abra a pessoa na empresa dela e escolha Ligar a um login.'

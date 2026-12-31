@@ -1,8 +1,9 @@
-// VERSÃO: v1.5.0 (28/12/2026)
+// VERSÃO: v1.6.0 (31/12/2026)
 // Busca o uso no banco e entrega sessões prontas. Guarda em memória até atualizar.
 import { ler } from './banco.js';
 import { montarSessoes, semanas, diaLocal } from './sessoes.js';
 import { maisAbertas } from './navegacao.js';
+import { semResposta } from './conversa.js';
 import { chaveDe, contaPessoa, meusCadastros, motivoFora } from './pessoas.js';
 
 export const N_SEMANAS = 6;
@@ -52,6 +53,18 @@ async function buscar(eu) {
   const ativas = pessoas.filter((p) => p.conta && p.dias > 0);
   return { hoje, semanas: sems, pessoas, sessoes: await sessoesDe(ativas, periodo), periodo, avulsas: new Map(), lidoEm: new Date() };
 }
+
+// Perguntas de todos, inclusive de quem fica fora da conta: o que ninguém respondeu é sobre o app, não sobre a pessoa.
+export function carregarPerguntas(dados) {
+  dados.perguntas ??= (async () => {
+    const com = dados.pessoas.filter((p) => p.dias > 0);
+    const eventos = com.length ? await ler('fn_atividade_detalhe', { p_pessoas: com.map((p) => p.id), ...dados.periodo }) : [];
+    return { eventos, pessoas: new Map(com.map((p) => [p.id, p])) };
+  })().catch((e) => { dados.perguntas = null; throw e; });
+  return dados.perguntas;
+}
+export const perguntasNoFiltro = ({ eventos, pessoas }, passa, inicio, fim) => semResposta(
+  eventos.filter((e) => { const p = pessoas.get(e.pessoa_id); return p && passa(p) && diaLocal(e.quando) >= inicio && diaLocal(e.quando) <= fim; }), pessoas);
 
 async function sessoesDe(cadastros, periodo) {
   const eventos = cadastros.length ? await ler('fn_atividade_detalhe', { p_pessoas: cadastros.map((p) => p.id), ...periodo }) : [];

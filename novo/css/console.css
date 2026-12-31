@@ -1,4 +1,4 @@
-/* VERSÃO: v1.18.0 (31/12/2026) */
+/* VERSÃO: v1.19.0 (31/12/2026) */
 /* Identidade Café e cobre. Feita para ler no sol: fundo claro, texto quase preto,
    etiquetas cheias. Dourado não entra aqui, é exclusivo da Raiz IA. */
 :root {
@@ -236,3 +236,9 @@ dialog pre { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; ma
   .lig { min-width: 56px; font-size: 16px; } .lig span { display: none; }
   .quadro tr.tema button { padding: 0 8px; font-size: 13.5px; }
 }
+/* Quem usou, por dia: 14 colunas não cabem no celular, então a tabela rola para o lado e o nome fica preso. */
+.por-dia { display: table; width: 100%; } .por-dia thead tr, .por-dia tbody tr { display: table-row; }
+.por-dia th, .por-dia td { border-bottom: 1px solid var(--linha); padding: 5px 3px; } .por-dia .cel { width: 44px; min-height: 44px; }
+.por-dia th:first-child, .por-dia thead th:first-child { display: table-cell; position: sticky; left: 0; background: var(--fundo); min-width: 128px; text-align: left; padding: 8px 8px 8px 0; font-weight: 600; }
+.por-dia tbody small { margin: 0; padding: 0; }
+.passo-j > .fala { color: var(--tinta); margin-top: 5px; } .passo-j > .fala.pessoa { margin-bottom: 0; }

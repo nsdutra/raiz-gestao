@@ -1,54 +1,47 @@
-// VERSÃO: v2.1.1 (31/12/2026)
-import { carregarAvulsa, carregarNavegacao, carregarUso, esquecer, gravarAjustes, lerAjustes } from '../uso-dados.js';
-import { naSemana, porFuncao, resumo, RESULTADOS, INTERVALO_MIN, resolveu, somaDias } from '../sessoes.js';
+// VERSÃO: v2.2.0 (31/12/2026)
+import { carregarAvulsa, carregarNavegacao, carregarPerguntas, carregarUso, esquecer, gravarAjustes, lerAjustes, perguntasNoFiltro } from '../uso-dados.js';
+import { naSemana, porFuncao, resumo, INTERVALO_MIN, somaDias } from '../sessoes.js';
 import { contar, emTexto, jornada, naoDeuCerto, SELOS, tempoDe } from '../jornada.js';
 import { alvosDaLeitura, noFiltro, porEmpresa } from '../navegacao.js';
-import { conversa, ondeParou } from '../conversa.js';
 import { ABERTURA_LENTA_MS, montarOportunidades, PASSOS_BONS, TIPOS } from '../oportunidades.js';
 import { $, barra, copiar, ddmm, diaCurto, esc, espera, falha, hora, plural } from '../ui.js';
 
-const LOTE = 15;
 const FAIXA = 14; // dias à vista de cada vez
 let oportunidades = [];
-const f = { pessoa: '', empresa: '', dia: '', faixa: 0, procurar: true, periodo: false, ver: 'todas', semana: 'todas', resultado: '', mostrar: LOTE };
+const f = { pessoa: '', empresa: '', dia: '', faixa: 0, procurar: true, periodo: false, ver: 'todas', semana: 'todas' };
 let dias = [];
 let dados = null;
 let naTela = () => false;
 
 const noPeriodo = (l) => (f.semana === 'todas' ? l : naSemana(l, dados.semanas[f.semana]));
-function celula(l, i, chave) {
-  const s = naSemana(l, dados.semanas[i]);
-  if (!s.length) return '<td><span class="vazio" aria-label="sem uso">·</span></td>';
-  const ok = s.filter((x) => resolveu(x.resultado)).length;
-  const tom = ok === s.length ? 'cheia' : ok ? 'meia' : 'nenhuma';
-  return `<td><button class="cel ${tom}" data-a="celula" data-p="${esc(chave)}" data-e="${esc(l[0].pessoa.empresa)}" data-s="${i}" aria-label="${esc(l[0].pessoa.nome)}, ${esc(l[0].pessoa.empresa)}, semana de ${ddmm(dados.semanas[i].inicio)}: ${ok} de ${s.length} concluídas">${ok}/${s.length}</button></td>`;
-}
-
-function matriz(sessoes) {
+// Quem usou em cada um dos dias à vista, com o número de etapas.
+function matriz(ini) {
+  const cols = Array.from({ length: FAIXA }, (_, i) => somaDias(ini, FAIXA - 1 - i)); // o mais recente primeiro: no celular é o que aparece
   const m = new Map();
-  for (const s of sessoes) m.set(s.pessoa.id, [...(m.get(s.pessoa.id) || []), s]);
-  if (!m.size) return '<p>Ninguém usou nas últimas seis semanas.</p>';
-  // uma linha por cadastro: a mesma pessoa em duas empresas aparece em duas linhas seguidas
-  const total = (l) => sessoes.filter((s) => s.pessoa.chave === l[0].pessoa.chave).length;
-  const linhas = [...m.values()].sort((a, b) => total(b) - total(a) || a[0].pessoa.chave.localeCompare(b[0].pessoa.chave) || b.length - a.length).map((l) => [l[0].pessoa.chave, l]);
-  return `<div class="rola"><table class="matriz"><thead><tr><th scope="col">Pessoa</th>${dados.semanas.map((s) => `<th scope="col">${ddmm(s.inicio)}</th>`).join('')}</tr></thead><tbody>
-    ${linhas.map(([k, l]) => `<tr><th scope="row"><button class="nome" data-a="pessoa" data-p="${esc(k)}" aria-pressed="${f.pessoa === k}">${esc(l[0].pessoa.nome)}</button><small>${esc(l[0].pessoa.empresa)}</small></th>${dados.semanas.map((_, i) => celula(l, i, k)).join('')}</tr>`).join('')}
-    </tbody></table></div><p class="apoio">Sessões concluídas sobre o total, por semana iniciada na data. Toque para ver o que aconteceu.</p>`;
+  for (const d of dias) {
+    if (!cols.includes(d.dia)) continue;
+    for (const b of d.blocos) {
+      const k = `${b.pessoa.chave}|${b.empresa}`;
+      const l = m.get(k) || { pessoa: b.pessoa, empresa: b.empresa, dias: new Map() };
+      l.dias.set(d.dia, contar(b.etapas));
+      m.set(k, l);
+    }
+  }
+  if (!m.size) return '<p>Ninguém usou nestes 14 dias.</p>';
+  const linhas = [...m.values()].sort((a, b) => b.dias.size - a.dias.size || a.pessoa.nome.localeCompare(b.pessoa.nome, 'pt-BR') || a.empresa.localeCompare(b.empresa, 'pt-BR'));
+  const celula = (l, d) => {
+    const c = l.dias.get(d);
+    if (!c) return '<td><span class="vazio" aria-label="sem uso">·</span></td>';
+    return `<td><button class="cel ${c.ruim ? 'meia' : 'cheia'}" data-a="ver-pessoa" data-p="${esc(l.pessoa.chave)}" data-d="${d}" aria-label="${esc(l.pessoa.nome)}, ${esc(l.empresa)}, ${ddmm(d)}: ${plural(c.etapas, 'etapa', 'etapas')}${c.ruim ? `, ${plural(c.ruim, 'não deu certo', 'não deram certo')}` : ''}">${c.etapas}</button></td>`;
+  };
+  return `<div class="rola"><table class="matriz por-dia"><thead><tr><th scope="col">Pessoa</th>${cols.map((d) => `<th scope="col">${ddmm(d)}</th>`).join('')}</tr></thead><tbody>
+    ${linhas.map((l) => `<tr><th scope="row">${esc(l.pessoa.nome)}<small>${esc(l.empresa)}</small></th>${cols.map((d) => celula(l, d)).join('')}</tr>`).join('')}
+    </tbody></table></div><p class="apoio">Etapas em cada dia. Mais claro: teve etapa que não deu certo. Toque para ver a jornada.</p>`;
 }
 
 const passo = (x) => `<li class="${x.quem === 'App' ? 'app' : 'robo'}"><time>${hora(x.quando)}</time><div>${x.pessoa ? `<p class="fala pessoa">${esc(x.pessoa)}</p>` : ''}
   <p class="fala"><b>${x.quem}</b> ${esc(x.texto)}${x.vezes > 1 ? ` <small>${x.vezes} vezes</small>` : ''}</p>
   ${x.opcoes.length ? `<ul class="opcoes">${x.opcoes.slice(0, 6).map((o) => `<li>${esc(o)}</li>`).join('')}${x.opcoes.length > 6 ? `<li>mais ${x.opcoes.length - 6}</li>` : ''}</ul>` : ''}</div></li>`;
-
-function sessao(s) {
-  const onde = resolveu(s.resultado) ? null : ondeParou(s.eventos);
-  const passos = conversa(s.eventos);
-  return `<li class="item"><div class="linha"><span class="etiqueta ${RESULTADOS[s.resultado].tom}">${RESULTADOS[s.resultado].nome}</span><h3>${esc(s.pessoa.nome)}</h3></div>
-  <p>${diaCurto(s.inicio)}, ${hora(s.inicio)}, ${s.minutos} min, ${s.canal}. ${esc(s.pessoa.empresa)}</p>
-  ${s.funcoes.length ? `<ul class="funcoes">${s.funcoes.map((x) => `<li><b>${esc(x.nome)}</b> ${RESULTADOS[x.estado].nome.toLowerCase()}</li>`).join('')}</ul>` : ''}
-  ${onde ? `<p class="onde"><b>Parou aqui:</b> “${esc(onde)}”${s.ultima ? ' Não voltou desde então.' : ''}</p>` : ''}
-  ${passos.length ? `<details><summary>Ver a conversa</summary><ol class="tempo">${passos.map(passo).join('')}</ol></details>` : ''}</li>`;
-}
 
 const tituloDe = (x) => (x.funcao === 'App' ? TIPOS[x.tipo].nome : `${x.funcao}: ${TIPOS[x.tipo].nome.toLowerCase()}`);
 
@@ -72,6 +65,7 @@ document.addEventListener('toggle', (ev) => {
   const { sec, fixa } = ev.target.dataset ?? {};
   if (sec && !fixa) lembrar(sec, ev.target.open);
   if (sec === 'num' && ev.target.open) lerNavegacao();
+  if (sec === 'perg' && ev.target.open) pintarPerguntas();
 }, true);
 
 const secao = (id, titulo, n, corpo, fixa = false) => `<details class="secao" data-sec="${id}"${fixa ? ' data-fixa="1"' : ''}${fixa || abertas.has(id) ? ' open' : ''}><summary><h2 id="h-${id}">${titulo}</h2><b id="n-${id}">${n}</b></summary><div>${corpo}</div></details>`;
@@ -88,6 +82,7 @@ const VER = { todas: ['Todas as etapas', () => true], nao: ['Não deram certo', 
 
 const etapa = (x) => `<li class="etapa ${x.r}"><time>${hora(x.quando)}</time><div class="trilho"><i></i></div><div class="passo-j">
   <div class="cabeca-j"><h3>${esc(x.titulo)}</h3><span class="selo">${SELOS[x.r]}</span>${x.segundos ? `<small>${tempoDe(x)}</small>` : ''}</div>
+  ${x.pergunta ? `<p class="fala pessoa">Perguntou: “${esc(x.pergunta)}”</p><p class="fala"><b>${esc(x.quem)}</b> ${esc(x.resposta)}</p>` : ''}
   ${x.texto ? `<p>${esc(x.texto)}</p>` : ''}
   ${x.ops.length ? `<div class="chance"><b>Oportunidade</b>${x.ops.map((o) => `<p>${esc(o.texto)}</p>`).join('')}</div>` : ''}
   ${x.passos.length ? `<details><summary>Ver a conversa</summary><ol class="tempo">${x.passos.map(passo).join('')}</ol></details>` : ''}</div></li>`;
@@ -164,9 +159,10 @@ function pintar(alvo) {
     <div class="dias" role="group" aria-label="Dia">${Array.from({ length: FAIXA }, (_, i) => somaDias(ini, i)).map((d) => `<button data-a="dia" data-k="${d}" class="${usados.has(d) ? 'usou' : ''}"${usados.has(d) ? '' : ' disabled'} aria-pressed="${!f.periodo && f.dia === d}" aria-label="${extenso(d)}">${d.slice(8)}<small>${diaSemana(d)}</small></button>`).join('')}</div>
     <div class="fichas" role="group" aria-label="O que mostrar">${f.pessoa ? Object.entries(VER).map(([k, [t, passa]]) => `<button data-a="ver" data-k="${k}" aria-pressed="${f.ver === k}">${t} ${etapas.filter(passa).length}</button>`).join('') : ''}<button data-a="periodo" data-k="14" aria-pressed="${f.periodo}">Os 14 dias</button></div>
     ${corpo}
-    <div class="secoes">${secao('num', 'Números do período', '', numeros(todas, comUso, cadastros, foraDaConta))}${quemEntra()}</div>
+    <div class="secoes">${secao('num', 'Números do período', '', numeros(todas, comUso, cadastros, foraDaConta, ini))}${secao('perg', 'Perguntas sem resposta', '', `<div id="perguntas">${espera('Lendo as perguntas.')}</div>`)}${quemEntra()}</div>
     <p class="apoio rodape">Lido às ${hora(dados.lidoEm)}. <button class="texto" data-a="atualizar">Atualizar</button></p>`;
   if (abertas.has('num')) lerNavegacao();
+  if (abertas.has('perg')) pintarPerguntas();
 }
 
 const quemEntra = () => secao('conta', 'Quem entra na conta', '', `<p>${plural(dados.pessoas.filter((p) => !p.conta).length, 'cadastro ficou', 'cadastros ficaram')} de fora: os seus e os de teste.</p><button data-a="quem">Ajustar</button>
@@ -179,7 +175,7 @@ function lerNavegacao() {
 }
 
 // Os totais das seis semanas. Seguem a empresa e a pessoa escolhidas acima, mas têm o próprio período.
-function numeros(todas, comUso, cadastros, foraDaConta) {
+function numeros(todas, comUso, cadastros, foraDaConta, ini) {
   const n = dados.semanas.length;
   const quando = quandoFoi(n);
   const filtrado = Boolean(f.pessoa || f.empresa);
@@ -188,23 +184,17 @@ function numeros(todas, comUso, cadastros, foraDaConta) {
   pedidoNav = [filtrado, separar ? cadastros : null];
   const base = noPeriodo(todas);
   const r = resumo(base);
-  const comResultado = base.filter((s) => !f.resultado || s.resultado === f.resultado);
-  const lista = separar ? porEmpresa(comResultado, (s) => s.pessoa.empresa).flatMap(([, l]) => l) : comResultado;
   const funcoes = porFuncao(base);
   oportunidades = montarOportunidades(base);
   const usaram = new Set(base.map((s) => s.pessoa.empresa));
   const semUso = [...new Set(dados.pessoas.filter((p) => p.conta).map((p) => p.empresa))].filter((e) => !usaram.has(e));
   const abre = soNavegacao ? 'Todos aqui ficam fora da conta de uso: aparece só a navegação.'
-    : r.sessoes ? `${plural(r.pessoas, 'pessoa', 'pessoas')} e ${plural(r.sessoes, 'sessão', 'sessões')} ${quando}: ${plural(r.concluidas, 'concluída', 'concluídas')}, ${r.emParte} em parte e ${r.sessoes - r.concluidas - r.emParte} sem concluir.` : `Nenhuma sessão ${quando}.`;
+    : r.sessoes ? `${plural(r.pessoas, 'pessoa', 'pessoas')} e ${plural(r.sessoes, 'visita', 'visitas')} ${quando}. Em ${r.concluidas + r.emParte}, algo foi feito até o fim.` : `Nenhuma visita ${quando}.`;
   const navegacao = secao('nav', 'Por onde navegam no app', '', `<div id="navegacao">${espera('Lendo as telas abertas.')}</div>`, soNavegacao);
-  const quadros = soNavegacao ? navegacao : `${secao('quem', 'Quem usou', new Set(todas.map((s) => s.pessoa.chave)).size, matriz(todas))}
+  const quadros = soNavegacao ? navegacao : `${secao('quem', 'Quem usou', '', matriz(ini))}
     ${navegacao}
-    ${secao('op', 'Oportunidades', oportunidades.length, oportunidades.length ? `<div class="assuntos">${oportunidades.map(oportunidade).join('')}</div>` : `<p>${base.length ? 'Tudo se resolveu em poucos passos.' : 'Nenhuma sessão no período.'}</p>`)}
-    ${secao('ses', 'O que aconteceu', base.length, `<div class="filtros resultado"><select data-f="resultado" aria-label="Resultado">${opcoes(Object.entries(RESULTADOS).map(([k, x]) => [k, x.nome]), f.resultado, 'Todos os resultados')}</select></div>
-      ${f.resultado ? `<p class="apoio">${plural(lista.length, 'sessão', 'sessões')} com este resultado.</p>` : ''}
-      ${lista.length ? `<ul class="lista">${lista.slice(0, f.mostrar).map((s, i, l) => `${separar && l[i - 1]?.pessoa.empresa !== s.pessoa.empresa ? `<li class="item"><h3>${esc(s.pessoa.empresa)}</h3></li>` : ''}${sessao(s)}`).join('')}</ul>` : '<p>Nenhuma sessão com este filtro.</p>'}
-      ${lista.length > f.mostrar ? `<button data-a="mais-sessoes">Mostrar mais ${Math.min(LOTE, lista.length - f.mostrar)}</button>` : ''}`)}
-    ${secao('fun', 'O que usou', funcoes.length, funcoes.length ? `${separar ? porEmpresa(base, (s) => s.pessoa.empresa).map(([e, l]) => [e, porFuncao(l)]).filter(([, l]) => l.length).map(([e, l]) => `<h3>${esc(e)}</h3>${barrasDeFuncao(l)}`).join('') : barrasDeFuncao(funcoes)}<p class="apoio">Sessões em que a função foi concluída, sobre as que tentaram.</p>` : '<p>Nenhuma função usada.</p>')}
+    ${secao('op', 'Oportunidades', oportunidades.length, oportunidades.length ? `<div class="assuntos">${oportunidades.map(oportunidade).join('')}</div>` : `<p>${base.length ? 'Tudo se resolveu em poucos passos.' : 'Nenhuma visita no período.'}</p>`)}
+    ${secao('fun', 'O que usou', funcoes.length, funcoes.length ? `${separar ? porEmpresa(base, (s) => s.pessoa.empresa).map(([e, l]) => [e, porFuncao(l)]).filter(([, l]) => l.length).map(([e, l]) => `<h3>${esc(e)}</h3>${barrasDeFuncao(l)}`).join('') : barrasDeFuncao(funcoes)}<p class="apoio">Visitas em que a função foi concluída, sobre as que tentaram.</p>` : '<p>Nenhuma função usada.</p>')}
     ${filtrado ? '' : secao('sem', `Empresas sem uso ${quando}`, semUso.length, semUso.length ? `<ul class="simples">${semUso.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : '<p>Todas usaram.</p>')}`;
   return `<p>${abre}</p>
     <div class="fichas" role="group" aria-label="Período">${[['todas', 'Seis semanas'], [n - 1, 'Esta semana'], [n - 2, 'Semana passada'], ...(f.semana < n - 2 ? [[f.semana, `Semana de ${ddmm(dados.semanas[f.semana].inicio)}`]] : [])].map(([k, t]) => `<button data-a="semana" data-s="${k}" aria-pressed="${f.semana === k}">${t}</button>`).join('')}</div>
@@ -216,11 +206,11 @@ const barrasDeFuncao = (l) => `<ul class="barras">${l.slice(0, 12).map((x) => `<
 async function lerAvulsa(alvo, nome) {
   const chave = f.pessoa;
   const vale = () => naTela() && f.pessoa === chave;
-  alvo.innerHTML = `<h1 id="t-uso">${esc(nome)}</h1>${espera('Lendo as sessões.')}`;
+  alvo.innerHTML = `<h1 id="t-uso">${esc(nome)}</h1>${espera('Lendo as visitas.')}`;
   try {
     await carregarAvulsa(dados, chave);
     if (vale()) pintar(alvo);
-  } catch (e) { if (vale()) alvo.innerHTML = `<h1 id="t-uso">${esc(nome)}</h1>${falha('as sessões', e)}`; }
+  } catch (e) { if (vale()) alvo.innerHTML = `<h1 id="t-uso">${esc(nome)}</h1>${falha('as visitas', e)}`; }
 }
 
 const noFiltroSessoes = (l) => l.filter((s) => (!f.pessoa || s.pessoa.chave === f.pessoa) && (!f.empresa || s.pessoa.empresa === f.empresa));
@@ -242,6 +232,26 @@ async function pintarNavegacao(quadro, numero, filtrado, cadastros) {
     quadro.innerHTML = `${comRegistro.map((g) => `${g.empresa ? `<h3 class="empresa-nav">${esc(g.empresa)}</h3>` : ''}<div class="duas">${listaAberta('Telas e painéis mais abertos', g.telas, 'Nenhuma tela registrada.')}${listaAberta('Explicações mais abertas', g.ajuda, 'Nenhuma explicação aberta.')}</div>`).join('') || '<p>Nenhuma tela registrada.</p>'}
       <p class="apoio">Registro começou em 28/12/2026.${f.pessoa ? '' : ` Conta todas as pessoas${filtrado ? ' da empresa' : ''}, inclusive as que ficam fora da conta de uso.`}</p>`;
   } catch (e) { if (quadro.isConnected) quadro.innerHTML = falha('a navegação', e); }
+}
+
+const umaPergunta = (g) => {
+  const n = g.casos.length;
+  return `<details class="assunto"><summary><span>${g.texto ? `“${esc(g.texto)}”` : 'Mensagem ao robô, sem o texto guardado'}</span><b>${n}</b></summary>
+  <ul class="detalhe">${g.casos.map((c) => `<li><b>${esc(c.pessoa.nome)}</b> ${esc(c.pessoa.empresa)}, ${diaCurto(c.quando)}, ${hora(c.quando)}, ${c.canal}. ${esc(c.motivo)}.<br>${c.canal === 'robô' ? 'Robô' : 'Raiz IA'}: ${esc(c.resposta)}</li>`).join('')}</ul></details>`;
+};
+async function pintarPerguntas() {
+  const quadro = $('#perguntas');
+  if (!quadro) return;
+  const base = dados;
+  const { inicio, fim } = f.semana === 'todas' ? { inicio: dados.semanas[0].inicio, fim: dados.hoje } : dados.semanas[f.semana];
+  try {
+    const lidas = await carregarPerguntas(base);
+    if (!quadro.isConnected) return;
+    const l = perguntasNoFiltro(lidas, (p) => noFiltro([p], f).length > 0, inicio, fim);
+    $('#n-perg').textContent = l.length;
+    quadro.innerHTML = `${l.length ? `<div class="assuntos">${l.map(umaPergunta).join('')}</div>` : `<p>Nenhuma pergunta sem resposta ${quandoFoi(dados.semanas.length)}.</p>`}
+      <p class="apoio">Entra a pergunta que a Raiz IA ou o robô não entendeu, a que foi repetida logo depois e a que a pessoa marcou como “não ajudou”. Conta todos, inclusive você.</p>`;
+  } catch (e) { if (quadro.isConnected) quadro.innerHTML = falha('as perguntas', e); }
 }
 
 export async function telaUso(alvo, eu, aindaAqui) {
@@ -274,7 +284,7 @@ function quemConta() {
 }
 
 export function acaoUso(alvo, el) {
-  const { a, p, s, e } = el.dataset;
+  const { a, p, s } = el.dataset;
   const semana = s === 'todas' ? s : Number(s);
   const { k, d } = el.dataset;
   let foco = '';
@@ -287,16 +297,13 @@ export function acaoUso(alvo, el) {
     const x = dias.find((y) => y.dia === d);
     copiar(`Jornada no Raiz para analisar.\n\n${emTexto(x.blocos[0].pessoa.nome, extenso(d), x.blocos, hora)}\n\nInvestigue no banco e no código, só lendo, cada oportunidade marcada e me proponha a melhoria mais simples.`);
     return true;
-  } else if (a === 'semana') Object.assign(f, { semana, mostrar: LOTE });
-  else if (a === 'pessoa') { Object.assign(f, { pessoa: f.pessoa === p ? '' : p, dia: '', procurar: true, ver: 'todas', mostrar: LOTE }); foco = 't-uso'; }
-  else if (a === 'celula') { Object.assign(f, { pessoa: p, empresa: e, semana, dia: '', procurar: true, ver: 'todas', resultado: '', mostrar: LOTE }); lembrar('ses', true); foco = 'h-ses'; }
-  else if (a === 'mais-sessoes') f.mostrar += LOTE;
+  } else if (a === 'semana') f.semana = semana;
   else if (a === 'levar-op') {
     const x = oportunidades[Number(el.dataset.i)];
     copiar(`Oportunidade no uso do Raiz: ${tituloDe(x)}\n\n${x.casos.map((c) => `- ${c.pessoa} (${c.empresa}), ${diaCurto(c.quando)} ${hora(c.quando)}: ${c.texto}`).join('\n')}\n\nInvestigue no banco e no código, só lendo, por que não se resolveu em poucos passos e me proponha a melhoria mais simples.`);
     return true;
   } else if (a === 'quem') { quemConta(); return true; }
-  else if (el.dataset.f) Object.assign(f, { [el.dataset.f]: el.value, mostrar: LOTE }, el.dataset.f === 'resultado' ? {} : { procurar: true, ver: 'todas' });
+  else if (el.dataset.f) Object.assign(f, { [el.dataset.f]: el.value, procurar: true, ver: 'todas' });
   else return false;
   pintar(alvo);
   if (foco) $(`#${foco}`)?.scrollIntoView();

@@ -9,6 +9,7 @@ import * as D from '../js/demandas.js';
 import { montarAtencao } from '../js/atencao.js';
 import { alvosDaLeitura, maisAbertas, noFiltro, nomeDaTela, porEmpresa } from '../js/navegacao.js';
 import * as J from '../js/jornada.js';
+import * as Q from '../js/conversa.js';
 
 const ana = { id: '1', nome: 'Ana Exemplo', chave: 'ana exemplo', empresa: 'Empresa A' };
 const ev = (hora, origem, item, detalhe = null) => ({ quando: `2026-03-10T${hora}:00-03:00`, origem, item, detalhe });
@@ -552,4 +553,52 @@ test('jornada: escolher a empresa é etapa própria e não conta na abertura do 
   const l = etapas(ev('10:00', 'app_login', 'login'), login, tl('10:00', 'hoje', undefined, 'abertura'));
   assert.deepEqual(l.map((x) => [x.titulo, J.tempoDe(x), x.ops.filter((o) => o.tipo === 'lento').length]), [['Abriu o app', '2,7 s', 0], ['Escolheu a empresa', '4,4 s', 0], ['Entrou na empresa', '2,8 s', 0], ['Hoje', '', 0]]);
   assert.equal(new Date(l[0].quando).getTime(), new Date(login.quando).getTime() - 9900);
+});
+
+const doDia = (...l) => J.jornada(montarSessoes(l, ana))[0].blocos[0].etapas;
+test('relatório: nome, filtros, saída e continuação', () => {
+  const l = doDia(nav('10:01', 'nav.tela', { tela: 'relatorios-catalogo', via: 'menu' }), nav('10:03', 'nav.painel', { tela: 'rel.informe_para_o_ir', segundos: 40, usos: ['periodo', 'pessoa'] }),
+    nav('10:04', 'nav.painel', { tela: 'rel.informe_para_o_ir', segundos: 20, usos: ['continua', 'pdf'] }));
+  const x = l.find((e) => /^Relatório:/.test(e.titulo));
+  assert.deepEqual([l.length, x.titulo, x.segundos, x.r, x.texto], [2, 'Relatório: Informe para o IR', 60, 'certo', 'Filtrou por período e pessoa. Gerou o PDF.']);
+  assert.equal(nomeDaTela('pnl.tabela_fipe'), 'Tabela FIPE');
+});
+test('edição diz o nome dos campos, nunca o valor', () => {
+  const l = doDia({ ...ev('10:00', 'app', 'Editar ativo'), dados: { bem: 'Fulana', campos: ['cpf', 'data_nascimento'] } }, nav('10:01', 'nav.painel', { tela: 'form.editar_campos_do_ativo', resultado: 'gravou', segundos: 60 }));
+  assert.deepEqual([l.length, l[0].texto], [1, 'Fulana. Alterou: CPF e data de nascimento.']);
+});
+test('entrada gravada duas vezes é uma etapa, mesmo com outra tela no meio', () => {
+  const l = doDia({ ...ev('10:00', 'app_login', 'login'), dados: {} }, nav('10:00', 'nav.tela', { tela: 'ativos', via: 'rodape' }), { ...ev('10:00', 'app_login', 'login'), quando: '2026-03-10T10:00:04-03:00', dados: { abertura_ms: 7000, escolha_ms: 3000, lista_ms: 2000 } });
+  assert.deepEqual(l.map((e) => e.titulo), ['Abriu o app', 'Escolheu a empresa', 'Entrou na empresa', 'Patrimônio']);
+});
+test('explicação: título, se ajudou e oportunidade', () => {
+  const l = doDia(nav('10:00', 'nav.tela', { tela: 'hoje' }), nav('10:01', 'ajuda.abrir', { tela: 'faq.a_14', titulo: 'Como lanço uma despesa?', via: 'busca' }), nav('10:02', 'ajuda.atalho', { tela: 'faq.a_14', titulo: 'Como lanço uma despesa?', via: 'nao_ajudou' }));
+  assert.deepEqual([l.length, l[1].titulo, l[1].r, l[1].ops[0].tipo], [2, 'Explicação: Como lanço uma despesa?', 'parou', 'sem_resolver']);
+  assert.deepEqual(maisAbertas([{ acao: 'Como lanço uma despesa?', qtd: 2 }]), [{ nome: 'Como lanço uma despesa?', vezes: 2 }]);
+});
+const pergunta = (hora, texto, dados = {}) => ({ ...ev(hora, 'app_ia', 'Perguntar à Raiz IA'), pessoa_id: '1', dados: { escreveu: texto, ...dados } });
+test('pergunta à Raiz IA mostra o que perguntou e a resposta', () => {
+  const l = doDia({ ...ev('10:00', 'app', 'Perguntar à Raiz IA'), dados: {} }, pergunta('10:00', 'como mando o recibo', { sugeriu: ['Como mando o recibo?'] }), pergunta('10:05', 'xpto', { intencoes: ['nao_entendi'] }));
+  assert.deepEqual(l.map((e) => [e.pergunta, e.resposta, e.r]), [['como mando o recibo', 'Sugeriu “Como mando o recibo?”.', 'certo'], ['xpto', 'Não entendeu.', 'erro']]);
+});
+test('frase do robô aparece uma vez e com a resposta', () => {
+  const b = (hora, detalhe, dados, robo) => ({ ...ev(hora, 'bot', 'Pendências', detalhe), dados, robo });
+  const l = doDia(b('10:00', 'aguardando_resposta', { escreveu: 'o que vence hoje' }, 'Qual empresa?'), b('10:01', null, { escreveu: 'o que vence hoje', criticos: 2, demais: 1 }));
+  assert.equal(l[0].pergunta, 'o que vence hoje');
+  assert.equal(l[0].passos.filter((p) => p.pessoa).length, 1);
+});
+test('perguntas sem resposta: não entendeu, repetida e não ajudou', () => {
+  const quem = new Map([['1', ana], ['2', { ...ana, id: '2', empresa: 'Empresa B' }]]);
+  const r = { intencoes: ['comprovante'] };
+  const l = Q.semResposta([pergunta('10:00', 'onde eu encaminho o meu comprovante da empresa', r), { ...pergunta('10:04', 'aonde eu encaminho meu comprovante da empresa', r), pessoa_id: '2' },
+    pergunta('12:00', 'como mando o recibo', { sugeriu: ['x'] }), { ...ev('15:00', 'bot', 'mensagem', 'nao_identificado'), pessoa_id: '1', dados: {} }], quem);
+  assert.deepEqual(l.map((g) => g.casos.length), [2, 1]);
+  assert.equal(l[0].casos[0].pessoa.empresa, 'Empresa B');
+  assert.equal(l[0].casos[0].motivo, 'Perguntou 2 vezes seguidas');
+  assert.equal(l[1].texto, null);
+});
+test('acesso por empresa: usar em outra não é "nunca entrou"', () => {
+  const p = { pessoa_id: '1', login_id: 'L', email: 'a@x.com', login_email: 'a@x.com', login_ultimo: null };
+  const outra = { ...p, pessoa_id: '2', login_ultimo: '2026-03-10T10:00:00Z' };
+  assert.deepEqual([A.pendencias(p, [p, outra]).length, A.pendencias(p, [p]).length], [0, 1]);
 });
