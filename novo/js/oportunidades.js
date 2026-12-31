@@ -1,4 +1,4 @@
-// VERSÃO: v1.1.0 (31/12/2026)
+// VERSÃO: v1.2.0 (31/12/2026)
 // Interações que não se resolveram em poucos passos. Módulo puro, com testes.
 import { nomeDaTela } from './navegacao.js';
 import { estadoDoEvento } from './sessoes.js';
@@ -44,7 +44,7 @@ export function casosDaSessao(s) {
   }
   const abertura = Math.max(0, ...s.eventos.map((e) => Number(e.dados?.abertura_ms) || 0));
   if (abertura > ABERTURA_LENTA_MS) l.push(['lento', 'App', `O Hoje levou ${(abertura / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s para aparecer.`]);
-  // Sem registro de telas não dá para dizer que a pessoa não fez nada.
+  // O tempo de abertura chega do banco já sem a escolha da empresa. Sem registro de telas não dá para dizer que a pessoa não fez nada.
   const telas = s.eventos.filter((e) => e.item === 'nav.tela').length;
   if (telas && s.resultado === 'entrou') l.push(['sem_acao', 'App', 'Abriu o app e não saiu da primeira tela']);
   if (telas && s.resultado === 'olhou') l.push(['sem_acao', 'App', `Olhou o app por ${s.minutos} min e não usou nenhuma função`]);

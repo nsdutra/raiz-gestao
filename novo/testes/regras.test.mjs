@@ -547,3 +547,9 @@ test('jornada: lançamento em lote não vira uma etapa por linha', () => {
   const l = etapas(ev('10:00', 'app', 'compra.registrar'), ev('10:00', 'app', 'valor.registrar'), ev('10:00', 'app', 'compra.registrar'), ev('10:20', 'app', 'valor.registrar'));
   assert.deepEqual(l.map((x) => [x.titulo, x.texto]), [['Compra registrar', '2 vezes.'], ['Valor registrar', '2 vezes.']]);
 });
+test('jornada: escolher a empresa é etapa própria e não conta na abertura do app', () => {
+  const login = { ...ev('10:00', 'app_login', 'login'), dados: { abertura_ms: 5500, escolha_ms: 4400, lista_ms: 2700 } };
+  const l = etapas(ev('10:00', 'app_login', 'login'), login, tl('10:00', 'hoje', undefined, 'abertura'));
+  assert.deepEqual(l.map((x) => [x.titulo, J.tempoDe(x), x.ops.filter((o) => o.tipo === 'lento').length]), [['Abriu o app', '2,7 s', 0], ['Escolheu a empresa', '4,4 s', 0], ['Entrou na empresa', '2,8 s', 0], ['Hoje', '', 0]]);
+  assert.equal(new Date(l[0].quando).getTime(), new Date(login.quando).getTime() - 9900);
+});

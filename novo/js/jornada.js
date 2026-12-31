@@ -1,4 +1,4 @@
-// VERSÃO: v1.1.0 (31/12/2026)
+// VERSÃO: v1.2.0 (31/12/2026)
 // Transforma uma sessão em etapas que se leem: o que a pessoa fez, se deu certo e se há oportunidade. Módulo puro, com testes.
 import { DO_ROBO, NAO_E_TAREFA, estadoDoEvento } from './sessoes.js';
 import { nomeDaTela, tituloDaTela } from './navegacao.js';
@@ -17,6 +17,8 @@ const curto = (t, n = 160) => (t.length > n ? `${t.slice(0, n - 3).trimEnd()}...
 
 export function duracao(s) {
   if (!s) return '';
+  if (s < 10) return `${s.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s`;
+  s = Math.round(s);
   if (s < 60) return `${s} s`;
   const m = Math.floor(s / 60);
   return m >= 10 || s % 60 === 0 ? `${Math.round(s / 60)} min` : `${m} min ${s % 60} s`;
@@ -44,7 +46,19 @@ function entrada(e, etapas) {
   const mesma = antes?.chave === 'App' && !antes.abertura && t && ms(e.quando) - ms(antes.quando) <= 60000;
   const x = mesma ? antes : { chave: 'App', quando: e.quando, titulo: 'Entrou no app', r: 'certo', frases: [] };
   if (!mesma) etapas.push(x);
-  if (t) { x.abertura = t; x.segundos = Math.round(t / 1000); }
+  if (!t) return;
+  x.abertura = t; x.segundos = Math.round(t / 1000);
+  const { escolha_ms: escolha, lista_ms: lista } = e.dados;
+  if (escolha == null || lista == null) return;
+  // Quem tem mais de uma empresa: abrir o app, escolher e carregar são etapas separadas. O registro sai quando o Hoje aparece.
+  const inicio = ms(e.quando) - t - escolha;
+  const em = (v) => new Date(inicio + v).toISOString();
+  etapas.pop();
+  etapas.push(
+    { chave: 'App', quando: em(0), titulo: 'Abriu o app', r: 'certo', frases: ['Até a lista de empresas aparecer.'], segundos: lista / 1000 },
+    { chave: 'Escolha', quando: em(lista), titulo: 'Escolheu a empresa', r: 'certo', frases: [], segundos: escolha / 1000 },
+    { chave: 'App', quando: em(lista + escolha), titulo: 'Entrou na empresa', r: 'certo', frases: [`Até o Hoje aparecer. O app levou ${seg(t)} s no total, sem contar a escolha.`], segundos: (t - lista) / 1000, abertura: t, dividida: true },
+  );
 }
 
 const AVISOS = {
@@ -157,7 +171,7 @@ const SEM_NAVEGACAO_ANTES = '2026-12-28';
 
 function fecharApp(x, s, temTelas) {
   if (x.chave === 'App') {
-    if (x.abertura) x.frases.unshift(`O Hoje apareceu em ${seg(x.abertura)} s.`);
+    if (x.abertura && !x.dividida) x.frases.unshift(`O Hoje apareceu em ${seg(x.abertura)} s.`);
     if (!temTelas && !s.funcoes.some((f) => f.canal !== 'robô')) {
       x.r = 'semtela';
       x.frases.push(s.dia <= SEM_NAVEGACAO_ANTES ? 'O registro de telas começou em 28/12.' : 'As telas desta visita não foram registradas.');
@@ -180,7 +194,7 @@ export function etapasDaSessao(s) {
       else if (e.item === 'nav.lento') etapas.push({ chave: 'lento', quando: e.quando, titulo: 'Tela demorou ou falhou ao carregar', r: 'erro', frases: e.dados?.tela ? [`Em ${tituloDaTela(e.dados.tela)}.`] : [] });
       else boasVindas(e, etapas);
       const texto = aparelhoEmTexto(e.dados?.aparelho);
-      if (texto) (etapas.findLast((x) => x.chave === 'App' && ms(e.quando) - ms(x.quando) < 120000) || etapas.at(-1)).aparelho = texto;
+      if (texto) (etapas.findLast((x) => x.chave === 'App' && !x.dividida && ms(e.quando) - ms(x.quando) < 300000) || etapas.at(-1)).aparelho = texto;
     } else if (e.origem === 'bot') {
       if (OCULTAS.has(e.etapa)) { chegou ??= e.quando; continue; }
       if (NAO_E_TAREFA.has(e.item) && e.item !== 'novidades.raiz' && !/^nps_/.test(e.etapa || '')) continue;
