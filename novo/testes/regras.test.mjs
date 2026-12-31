@@ -430,3 +430,43 @@ test('atenção: Visão geral que não carregou sobe como urgente, por empresa',
   const [x] = montarAtencao({ sinais: [{ tipo: 'tela_sem_carregar', tone: 'red', titulo: 'Empresa A', subtitulo: '2 de 5 aberturas' }], ia: [], cotas: [] });
   assert.deepEqual([x.nivel, x.titulo, x.linhas], ['agora', 'Visão geral não carregou', [['Empresa A', '2 de 5 aberturas']]]);
 });
+
+const CA = await import('../js/catalogos.js');
+const painel = () => CA.montar({
+  ramos: [['imoveis', 'Imóveis'], ['agro', 'Agro'], ['pecuaria', 'Pecuária']].map(([codigo, nome]) => ({ codigo, nome })), especies: [], controles: [], documentos: [], alteracoes: [],
+  tipos: [{ codigo: 'fazenda', nome: 'Fazenda', ramo: 'agro', ramos_extra: ['pecuaria'], por_ramo: { agro: 3, pecuaria: 2 }, modelo_repouso_padrao: 'parado' }, { codigo: 'casa', nome: 'Casa', ramo: 'imoveis', ramos_extra: [], por_ramo: {}, modelo_repouso_padrao: null }],
+  usos: [{ codigo: 'aluguel', nome: 'Aluguel', ramo: 'imoveis', por_tipo: { casa: 1 } }, { codigo: 'parado', nome: 'Parado', ramo: 'agro', por_tipo: {} }], ligacoes: [['aluguel', 'casa', true, false], ['parado', 'fazenda', false, true]],
+});
+test('catálogos: só vai ao banco o que mudou, e vazio é igual a nada', () => {
+  const campos = [{ k: 'nome', rot: 'Nome' }, { k: 'x', rot: 'X' }, { k: 'r', rot: 'Ramos', op: [['a', 'Agro'], ['b', 'Obras']] }];
+  assert.deepEqual(CA.mudancas(campos, { nome: 'A', x: null, r: ['a', 'b'] }, { nome: 'A', x: '', r: ['b', 'a'] }), {});
+  const m = CA.mudancas(campos, { nome: 'A', r: ['a'] }, { nome: 'A', x: '', r: ['a', 'b'] });
+  assert.deepEqual(CA.descrever(campos, { r: ['a'] }, m), ['Ramos: Agro → Agro, Obras']);
+});
+test('catálogos: ramo com bens e uso com bens não saem', () => {
+  const c = painel();
+  assert.match(CA.travaRamo(c.tipos.get('fazenda'), 'pecuaria'), /2 bens/);
+  assert.equal(CA.travaRamo(c.tipos.get('casa'), 'agro'), '');
+  assert.match(CA.travaUso(c.usos.get('aluguel'), c.tipos.get('casa'), { uso: false, repouso: false }), /1 bem em Aluguel/);
+  assert.match(CA.travaUso(c.usos.get('parado'), c.tipos.get('fazenda'), { uso: true, repouso: false }), /repouso padrão/);
+  assert.deepEqual(CA.tiposDoRamo(c, 'pecuaria').map((t) => t.codigo), ['fazenda']);
+});
+test('catálogos: uso em tipo passa pelos quatro estados e volta', () => {
+  let e = { uso: false, repouso: false };
+  const v = [1, 2, 3, 4].map(() => { e = CA.proximo(e); return CA.nomeEstado(e); });
+  assert.deepEqual(v, ['Uso', 'Repouso', 'Uso e repouso', 'Não vale']);
+});
+test('catálogos: código, número e lista saem limpos do que foi digitado', () => {
+  assert.equal(CA.codigoDe(' Galpão & Silo 2 '), 'galpao_silo_2');
+  assert.deepEqual(['', '15', '1,5', 'x'].map(CA.lerInteiro), [null, 15, undefined, undefined]);
+  assert.deepEqual(CA.lerLista('a, b;a,, '), ['a', 'b']);
+});
+test('catálogos: onde vale religa a linha antiga e só cria a que falta', () => {
+  assert.deepEqual(CA.pedidosOnde({ onde: [{ id: '1', valor: 'veiculo', ativo: false }, { id: '2', valor: 'agro', ativo: true }, { id: '3', valor: 'vida', ativo: true }] }, 'd', ['veiculo', 'vida', 'outro']),
+    [{ id: '1', ativo: true }, { id: '2', ativo: false }, { subtipo_id: 'd', escopo_tipo: 'categoria', escopo_valor: 'outro' }]);
+});
+test('catálogos: alteração conta o antes e o depois com nomes', () => {
+  const a = (detalhe) => CA.alteracao(painel(), { em: 'x', quem: null, detalhe });
+  assert.deepEqual(a({ catalogo: 'ativo_tipos', chave: 'casa', mudou: { ramos_extra: { de: [], para: ['agro'] } } }).linhas, ['Também serve em: nada → Agro']);
+  assert.deepEqual(a({ catalogo: 'operacao_modelos', chave: 'aluguel', mudou: { tipos: { de: { casa: 'uso' }, para: { casa: 'uso', fazenda: 'uso' } } } }).linhas, ['Fazenda: não valia → uso']);
+});

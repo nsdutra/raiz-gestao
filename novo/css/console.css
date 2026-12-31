@@ -1,4 +1,4 @@
-/* VERSÃO: v1.16.0 (29/12/2026) */
+/* VERSÃO: v1.17.0 (30/12/2026) */
 /* Identidade Café e cobre. Feita para ler no sol: fundo claro, texto quase preto,
    etiquetas cheias. Dourado não entra aqui, é exclusivo da Raiz IA. */
 :root {
@@ -154,6 +154,9 @@ form.copia .so-nova { display: none; }
 .quadro input.aviso { min-height: 34px; font-weight: 400; font-size: 12.5px; margin-top: 4px; color: var(--apoio); }
 .quadro td.mudou { background: #ffe9c9; } .quadro td.mudou .lig, .quadro td.mudou input { border-color: var(--cobre); background: #fff; }
 .quadro td input.erro.aviso { border: 2px solid var(--vermelho); } .ruim { color: var(--vermelho); } .cuidado { color: var(--cobre); }
+.quadro.textos .lig { font-size: 13px; line-height: 1.15; } .barra-f select { flex: 1 1 150px; width: auto; min-width: 0; } .muda { margin: 4px 0 0; font-size: 13.5px; overflow-wrap: anywhere; }
+dialog fieldset { border: 0; padding: 0; margin: 14px 0 0; }
+body:has(.lote) #aviso { bottom: 200px; }
 .op { display: flex; gap: 12px; align-items: center; min-height: 46px; border-bottom: 1px solid #e3d8cc; } .op small { display: block; line-height: 1.2; }
 .grupo { margin: 16px 0 2px; display: flex; align-items: center; } .grupo button { margin-left: auto; }
 .linha-t { display: flex; align-items: flex-start; gap: 10px; border-bottom: 1px solid #e3d8cc; } .linha-t > input { margin-top: 10px; } .linha-t details { flex: 1; } .linha-t summary { text-decoration: none; color: var(--tinta); }
@@ -190,7 +193,7 @@ dialog pre { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; ma
   nav { position: fixed; inset: auto 0 0; margin: 0; gap: 0; background: var(--fundo); border-top: 1px solid var(--linha); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); z-index: 5; }
   nav { flex-wrap: wrap; }
   nav button { flex: 1 1 19%; min-width: 0; flex-direction: column; justify-content: center; gap: 1px; font-size: clamp(10.5px, 2.95vw, 12px); min-height: 48px; padding: 0; }
-  nav .extra { display: none; } nav.aberta .extra { display: flex; flex-basis: 19%; order: -1; margin-bottom: 6px; } #mais { display: flex; }
+  nav .extra { display: none; } nav.aberta .extra { display: flex; flex-basis: 31%; order: -1; margin-bottom: 6px; } #mais { display: flex; }
   header a { font-size: 13px; }
   .lote { bottom: 78px; }
   #tela { padding-top: 22px; padding-bottom: 120px; }
