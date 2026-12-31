@@ -431,6 +431,11 @@ test('atenção: Visão geral que não carregou sobe como urgente, por empresa',
   assert.deepEqual([x.nivel, x.titulo, x.linhas], ['agora', 'Visão geral não carregou', [['Empresa A', '2 de 5 aberturas']]]);
 });
 
+test('atenção: app lento sobe como urgente, por empresa', () => {
+  const [x] = montarAtencao({ sinais: [{ tipo: 'app_lento', tone: 'red', titulo: 'Empresa A', subtitulo: '5 falhas' }], ia: [], cotas: [] });
+  assert.deepEqual([x.nivel, x.titulo, x.linhas], ['agora', 'App lento ou com falhas', [['Empresa A', '5 falhas']]]);
+});
+
 const CA = await import('../js/catalogos.js');
 const painel = () => CA.montar({
   ramos: [['imoveis', 'Imóveis'], ['agro', 'Agro'], ['pecuaria', 'Pecuária']].map(([codigo, nome]) => ({ codigo, nome })), especies: [], controles: [], documentos: [], alteracoes: [],
