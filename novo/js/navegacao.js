@@ -1,4 +1,4 @@
-// VERSÃO: v1.3.0 (31/12/2026)
+// VERSÃO: v1.4.0 (31/12/2026)
 // Regras puras da navegação no app: o banco guarda códigos de tela, aqui eles viram nomes.
 const NOMES = {
   hoje: 'Hoje', 'hoje.minha_gestao': 'Hoje, Minha gestão', 'hoje.raio_x': 'Hoje, Raio-X', ativos: 'Patrimônio',
@@ -14,22 +14,29 @@ const NOMES = {
   suporte: 'Suporte', busca: 'Busca', 'i.explicar_status_conciliacao': 'Status da conciliação', 'i.desconto_energia': 'Desconto energia',
   'i.aluguel_antecipado': 'Aluguel antecipado', 'i.ativo.performance': 'Performance do ativo', 'i.ativo.cib': 'CIB',
   'i.ativo.situacao-uso': 'Situação de uso', 'i.ativo.destinacao': 'Destinação',
+  'form.outro': 'Outro formulário', 'form.lancar_pesagem': 'Lançar pesagem', 'leite.producao': 'Produção de leite', ficha_membro: 'Ficha de um animal ou item do lote',
 };
+const ABAS = { contratos: 'usos e contratos', controles: 'controles', movimento: 'financeiro', arquivos: 'anexos', cobrancas: 'financeiro', renovacao: 'reajuste', partes: 'partes' };
+// O código não guarda acento.
+const ACENTOS = { acao: 'ação', cartao: 'cartão', competencia: 'competência', catalogo: 'catálogo', carencia: 'carência', custodia: 'custódia', diagnostico: 'diagnóstico', ferias: 'férias', historico: 'histórico', imovel: 'imóvel', ja: 'já', locatario: 'locatário', medio: 'médio', nao: 'não', observacao: 'observação', ocorrencia: 'ocorrência', posicao: 'posição', preco: 'preço', precos: 'preços', reuniao: 'reunião', revisao: 'revisão', rotulo: 'rótulo', saida: 'saída', serie: 'série', simulacao: 'simulação', varias: 'várias' };
 
 // Código sem nome aparece legível, nunca some: tela nova do app não depende desta lista.
 export function nomeDaTela(codigo) {
   if (Object.hasOwn(NOMES, codigo)) return NOMES[codigo];
-  const t = String(codigo ?? '').replace(/^(i|form)\./, '').replace(/[._-]+/g, ' ').trim();
+  const ficha = String(codigo ?? '').match(/^(ativos\.ficha-ativo|contrato-ficha)\.(\w+)$/);
+  if (ficha) return `${NOMES[ficha[1]]}, ${ABAS[ficha[2]] || ficha[2]}`;
+  if (/^grupo\./.test(codigo)) return `Grupo de animais: ${codigo.slice(6).replace(/_/g, ' ')}`;
+  const t = String(codigo ?? '').replace(/^(i|form)\./, '').replace(/[._-]+/g, ' ').trim().split(' ').map((w) => (Object.hasOwn(ACENTOS, w) ? ACENTOS[w] : w)).join(' ');
   return t ? t[0].toUpperCase() + t.slice(1) : 'Sem nome';
 }
 
-const FINANCEIRO = new Set(['resumo', 'mensal', 'saidas', 'conciliacao', 'inadimplencia', 'recebimento-detalhe', 'socios', 'regras-conciliacao']);
-const LISTA_DA_FICHA = { 'ativos.ficha-ativo': 'ativos', 'ativos.ficha-item-controle': 'ativos', 'imovel-ficha': 'imoveis', 'contrato-ficha': 'contratos' };
+const DO_FINANCEIRO = new Set(['conciliacao', 'inadimplencia', 'recebimento-detalhe', 'socios', 'regras-conciliacao']);
 
-// Telas da mesma área, abertas em seguida, são uma etapa só.
-export const areaDaTela = (codigo) => (FINANCEIRO.has(codigo) ? 'Financeiro' : /^hoje(\.|$)/.test(codigo ?? '') ? 'Hoje' : nomeDaTela(codigo));
-// A lista de onde se abre a ficha, ou undefined quando a tela não é ficha.
-export const fichaDe = (codigo) => LISTA_DA_FICHA[codigo];
+// Título de uma etapa: a área e, depois dela, a aba.
+export function tituloDaTela(codigo) {
+  const nome = nomeDaTela(codigo);
+  return DO_FINANCEIRO.has(codigo) ? `Financeiro: ${nome[0].toLowerCase()}${nome.slice(1)}` : nome.replace(', ', ': ');
+}
 
 // Linhas do banco em ordem, com códigos de mesmo nome somados.
 export function maisAbertas(linhas) {

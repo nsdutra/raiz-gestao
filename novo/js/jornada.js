@@ -1,7 +1,7 @@
-// VERSÃO: v1.0.0 (31/12/2026)
+// VERSÃO: v1.1.0 (31/12/2026)
 // Transforma uma sessão em etapas que se leem: o que a pessoa fez, se deu certo e se há oportunidade. Módulo puro, com testes.
 import { DO_ROBO, NAO_E_TAREFA, estadoDoEvento } from './sessoes.js';
-import { areaDaTela, fichaDe, nomeDaTela } from './navegacao.js';
+import { nomeDaTela, tituloDaTela } from './navegacao.js';
 import { conversa, JA_ENTREGOU, OCULTAS } from './conversa.js';
 import { casosDaSessao, META_ABERTURA_MS, TIPOS } from './oportunidades.js';
 
@@ -9,14 +9,11 @@ export const SELOS = { certo: 'Deu certo', olhou: 'Só olhou', parou: 'Não conc
 export const naoDeuCerto = (x) => x.r === 'parou' || x.r === 'erro';
 
 const CODIGO = /^[a-z_]+(\.[a-z_]+)+$/; // função sem nome no catálogo chega como código
-const PASSAGEM_S = 5; // tela aberta por menos que isso é caminho, não etapa
 const PAUSA_MS = 5 * 60000; // retomar a mesma conversa depois disso é outra etapa
 const ESTADO = { concluiu: 'certo', parou: 'parou', erro: 'erro', nao_entendeu: 'erro' };
 const ms = (d) => new Date(d).getTime();
 const seg = (v) => (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const curto = (t, n = 160) => (t.length > n ? `${t.slice(0, n - 3).trimEnd()}...` : t);
-const lista = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} e ${l.at(-1)}` : l[0]);
-const minusculo = (t) => (/\p{Lu}/u.test(t.slice(1)) ? t : t[0].toLowerCase() + t.slice(1));
 
 export function duracao(s) {
   if (!s) return '';
@@ -25,83 +22,71 @@ export function duracao(s) {
   return m >= 10 || s % 60 === 0 ? `${Math.round(s / 60)} min` : `${m} min ${s % 60} s`;
 }
 
-// O tempo de uma tela só é conhecido quando a pessoa sai dela, e vem gravado na tela seguinte.
-function temposDasTelas(eventos) {
+// Quanto durou cada tela ou painel. O tempo de uma tela só é conhecido quando a pessoa sai dela, e vem gravado na tela seguinte.
+function tempos(eventos) {
+  const m = new Map();
   const telas = eventos.filter((e) => e.item === 'nav.tela');
-  return new Map(telas.map((e, i) => [e, telas[i + 1]?.dados?.segundos ?? null]));
+  telas.forEach((e, i) => m.set(e, { s: telas[i + 1]?.dados?.segundos ?? 0 }));
+  // Registro antigo de painel não tem tempo: vale, no máximo, até o próximo registro do app.
+  eventos.forEach((e, i) => {
+    if (e.item !== 'nav.painel') return;
+    if (e.dados?.segundos != null) { m.set(e, { s: e.dados.segundos }); return; }
+    const seguinte = eventos.slice(i + 1).find((x) => x.origem === 'app_nav');
+    m.set(e, { s: seguinte ? Math.round((ms(seguinte.quando) - ms(e.quando)) / 1000) : 0, ate: true });
+  });
+  return m;
 }
 
 function entrada(e, etapas) {
   const antes = etapas.at(-1);
-  const x = antes?.chave === 'App' ? antes : { chave: 'App', quando: e.quando, titulo: 'Entrou no app', r: 'certo', frases: [], vezes: 0, ultima: 0 };
-  if (x !== antes) etapas.push(x);
-  // O app grava cada entrada duas vezes no mesmo instante; só a segunda traz o tempo.
-  if (ms(e.quando) - x.ultima > 60000) x.vezes += 1;
-  x.ultima = ms(e.quando);
   const t = e.dados?.abertura_ms;
-  if (t && t > (x.abertura || 0)) { x.abertura = t; x.segundos = Math.round(t / 1000); }
+  // O app grava cada entrada duas vezes no mesmo instante; só a segunda traz o tempo.
+  const mesma = antes?.chave === 'App' && !antes.abertura && t && ms(e.quando) - ms(antes.quando) <= 60000;
+  const x = mesma ? antes : { chave: 'App', quando: e.quando, titulo: 'Entrou no app', r: 'certo', frases: [] };
+  if (!mesma) etapas.push(x);
+  if (t) { x.abertura = t; x.segundos = Math.round(t / 1000); }
 }
 
+const AVISOS = {
+  onboarding_aceite_termos_uso: 'Aceitou os termos de uso', onboarding_aceite_politica_privacidade: 'Aceitou a política de privacidade',
+  onboarding_aceite_termo_beta: 'Aceitou o termo do beta',
+};
 function boasVindas(e, etapas) {
-  const codigo = e.dados?.tela || '';
-  if (/aceite_/.test(codigo)) {
-    const x = etapas.findLast((y) => y.chave === 'App');
-    if (x) { if (!x.frases.includes('Aceitou os termos.')) x.frases.push('Aceitou os termos.'); return; }
-  }
-  const titulo = /boas_vindas/.test(codigo) ? 'Boas-vindas' : /aceite_/.test(codigo) ? 'Termos de uso' : `Aviso do app: ${minusculo(nomeDaTela(codigo.replace(/^(onboarding|upsell|adocao)_/, '').replace(/_v\d+$/, '')))}`;
-  const frase = { 'comunicacoes.instalou': 'Instalou o app.', 'comunicacoes.concluiu': 'Foi até o fim.' }[e.item] || 'Aceitou.';
-  const antes = etapas.at(-1);
-  if (antes?.titulo === titulo) {
-    if (!antes.frases.includes(frase)) antes.frases.push(frase);
-    antes.segundos = Math.round((ms(e.quando) - ms(antes.quando)) / 1000);
-  } else etapas.push({ chave: titulo, quando: e.quando, titulo, r: 'certo', frases: [frase] });
+  const codigo = String(e.dados?.tela || '').replace(/_v\d+$/, '');
+  const nome = /boas_vindas/.test(codigo) ? 'boas-vindas' : `aviso ${nomeDaTela(codigo.replace(/^(onboarding|upsell|adocao)_/, '')).toLowerCase()}`;
+  const titulo = AVISOS[codigo] || { 'comunicacoes.instalou': 'Instalou o app', 'comunicacoes.concluiu': `Concluiu: ${nome}` }[e.item] || `Aceitou: ${nome}`;
+  etapas.push({ chave: titulo, quando: e.quando, titulo, r: 'certo', frases: [] });
 }
 
 function tela(e, etapas, tempo) {
-  const { tela: codigo, via, bem, oculto } = e.dados || {};
-  const antes = etapas.at(-1);
-  // A primeira tela depois de entrar faz parte da entrada.
-  if (via === 'abertura' && etapas.some((x) => x.chave === 'App')) return;
-  const nome = oculto ? 'Saúde' : nomeDaTela(codigo);
-  const area = oculto ? 'Saúde' : areaDaTela(codigo);
-  const ficha = !oculto && fichaDe(codigo);
-  const nova = { chave: `tela:${codigo}`, quando: e.quando, titulo: ficha && bem ? bem : area, area, codigo, telas: [nome], segundos: tempo ?? 0, r: 'olhou', frases: [], passou: [] };
-  if (ficha) nova.frases.push(bem ? `Abriu: ${minusculo(nome)}.` : 'O registro não diz qual.');
-  const rapida = antes?.telas && antes.r === 'olhou' && !antes.ficha && antes.telas.length === 1 && antes.segundos > 0 && antes.segundos <= PASSAGEM_S && !antes.frases.length;
-  // Lista aberta só para chegar à ficha: uma etapa.
-  if (antes?.telas && ficha === antes.codigo && antes.telas.length === 1) {
-    if (antes.segundos) nova.frases.push(`Chegou por ${antes.area} em ${duracao(antes.segundos)}.`);
-    nova.passou = antes.passou; nova.quando = antes.quando;
-    etapas.pop();
-  } else if (antes?.telas && !ficha && !antes.ficha && antes.area === area) {
-    if (!antes.telas.includes(nome)) antes.telas.push(nome);
-    antes.segundos += nova.segundos;
-    antes.codigo = codigo;
-    return;
-  } else if (rapida) {
-    nova.passou = [...antes.passou, antes.area]; nova.quando = antes.quando;
-    etapas.pop();
+  const { tela: codigo, bem, oculto } = e.dados || {};
+  const nome = oculto ? 'Saúde' : tituloDaTela(codigo);
+  const x = { chave: `tela:${codigo}`, quando: e.quando, titulo: nome, segundos: tempo.s, r: 'olhou', frases: [] };
+  if (/^ativos\.ficha-ativo/.test(codigo || '')) {
+    if (bem) { x.titulo = nome.replace('Ficha do ativo', bem); x.frases.push('Ficha do ativo.'); } else x.frases.push('O registro não diz qual.');
   }
-  nova.ficha = Boolean(ficha);
-  etapas.push(nova);
+  etapas.push(x);
 }
 
-function painel(e, etapas) {
-  const { tela: codigo = '', resultado, segundos } = e.dados || {};
-  const nome = e.dados?.oculto ? 'Saúde' : nomeDaTela(codigo);
-  const antes = etapas.at(-1);
-  if (!resultado) {
-    const frase = `Abriu ${nome}.`;
-    if (antes && !antes.eventos) { if (!antes.frases.includes(frase)) antes.frases.push(frase); } else etapas.push({ chave: `tela:${codigo}`, quando: e.quando, titulo: nome, r: 'olhou', frases: [] });
-    return;
-  }
-  const inicio = new Date(ms(e.quando) - (segundos || 0) * 1000).toISOString();
+function painel(e, etapas, tempo) {
+  const { tela: codigo = '', resultado, segundos, de } = e.dados || {};
+  const nome = e.dados?.oculto ? 'Saúde' : tituloDaTela(codigo);
+  // Com tempo gravado, o registro sai quando o painel fecha.
+  const inicio = segundos != null ? new Date(ms(e.quando) - segundos * 1000).toISOString() : e.quando;
   // Ao gravar, a função também deixa registro: é a mesma etapa.
-  if (resultado === 'gravou' && antes?.app && ms(antes.fim) >= ms(inicio) - 5000) { antes.segundos = segundos; antes.quando = inicio; return; }
+  const igual = resultado === 'gravou' && etapas.findLast((x) => x.app && ms(x.fim) >= ms(inicio) - 5000);
+  if (igual) { igual.segundos = segundos; igual.quando = inicio; return; }
+  const frase = { gravou: 'Preencheu e gravou.', desistiu: 'Abriu e saiu sem gravar.', erro: 'Tentou gravar e deu erro.' }[resultado] || (de && !e.dados.oculto ? `Aberto em ${tituloDaTela(de)}.` : '');
   etapas.push({
-    chave: `form:${codigo}`, quando: inicio, titulo: nome, segundos, frases: [{ gravou: 'Preencheu e gravou.', desistiu: 'Abriu e saiu sem gravar.', erro: 'Tentou gravar e deu erro.' }[resultado]],
-    r: { gravou: 'certo', desistiu: 'parou', erro: 'erro' }[resultado],
+    chave: `${resultado ? 'form' : 'tela'}:${codigo}`, quando: inicio, titulo: nome, segundos: tempo.s, ate: tempo.ate, frases: frase ? [frase] : [],
+    r: { gravou: 'certo', desistiu: 'parou', erro: 'erro' }[resultado] || 'olhou',
   });
+}
+
+export function aparelhoEmTexto(a) {
+  if (!a) return '';
+  const nome = a.sistema === 'iOS' ? 'iPhone' : a.sistema === 'iPadOS' ? 'iPad' : [{ celular: 'Celular', tablet: 'Tablet', computador: 'Computador' }[a.tipo], a.modelo].filter(Boolean).join(' ');
+  return [nome, /^iP/.test(nome) ? null : a.sistema, a.navegador, a.instalado ? 'app instalado' : null].filter(Boolean).join(', ');
 }
 
 function funcao(e, etapas) {
@@ -172,31 +157,30 @@ const SEM_NAVEGACAO_ANTES = '2026-12-28';
 
 function fecharApp(x, s, temTelas) {
   if (x.chave === 'App') {
-    if (x.vezes > 1) x.titulo = `Entrou no app ${x.vezes} vezes`;
     if (x.abertura) x.frases.unshift(`O Hoje apareceu em ${seg(x.abertura)} s.`);
     if (!temTelas && !s.funcoes.some((f) => f.canal !== 'robô')) {
       x.r = 'semtela';
       x.frases.push(s.dia <= SEM_NAVEGACAO_ANTES ? 'O registro de telas começou em 28/12.' : 'As telas desta visita não foram registradas.');
     }
-  } else if (x.telas) {
-    const vistas = x.telas.filter((t) => t !== x.area).map((t) => minusculo(t.replace(`${x.area}, `, '')));
-    if (vistas.length && !x.ficha) x.frases.unshift(`Viu ${lista(vistas)}.`);
-    else if (!x.frases.length) x.frases.push(x.area === 'Hoje' ? 'Voltou ao início.' : 'Abriu a tela.');
-    if (x.passou.length) x.frases.push(`Antes, passou por ${lista([...new Set(x.passou)])}.`);
   } else if (x.app && x.vezes > 1) x.frases.unshift(`${x.vezes} vezes.`);
+  if (x.aparelho) x.frases.unshift(`${x.aparelho}.`);
   return x;
 }
 
 // Etapas de uma sessão, em ordem. As oportunidades saem da mesma regra dos números do período.
 export function etapasDaSessao(s) {
   const etapas = [];
-  const tempos = temposDasTelas(s.eventos);
+  const duracoes = tempos(s.eventos);
   const temTelas = s.eventos.some((e) => e.item === 'nav.tela' || e.item === 'nav.painel');
   let chegou = null; // a mensagem da pessoa fica em um registro interno, antes da resposta do robô
   for (const e of s.eventos) {
     if (e.origem === 'app_login') entrada(e, etapas);
     else if (e.origem === 'app_nav') {
-      if (e.item === 'nav.tela') tela(e, etapas, tempos.get(e)); else if (e.item === 'nav.painel') painel(e, etapas); else boasVindas(e, etapas);
+      if (e.item === 'nav.tela') tela(e, etapas, duracoes.get(e)); else if (e.item === 'nav.painel') painel(e, etapas, duracoes.get(e));
+      else if (e.item === 'nav.lento') etapas.push({ chave: 'lento', quando: e.quando, titulo: 'Tela demorou ou falhou ao carregar', r: 'erro', frases: e.dados?.tela ? [`Em ${tituloDaTela(e.dados.tela)}.`] : [] });
+      else boasVindas(e, etapas);
+      const texto = aparelhoEmTexto(e.dados?.aparelho);
+      if (texto) (etapas.findLast((x) => x.chave === 'App' && ms(e.quando) - ms(x.quando) < 120000) || etapas.at(-1)).aparelho = texto;
     } else if (e.origem === 'bot') {
       if (OCULTAS.has(e.etapa)) { chegou ??= e.quando; continue; }
       if (NAO_E_TAREFA.has(e.item) && e.item !== 'novidades.raiz' && !/^nps_/.test(e.etapa || '')) continue;
@@ -209,7 +193,8 @@ export function etapasDaSessao(s) {
     }
   }
   const prontas = etapas.map((x) => (x.eventos ? fecharRobo(x) : fecharApp(x, s, temTelas))).filter(Boolean)
-    .map((x) => ({ chave: x.chave, quando: x.quando, titulo: CODIGO.test(x.titulo) ? nomeDaTela(x.titulo) : x.titulo, r: x.r, segundos: x.segundos || 0, texto: x.frases.join(' '), passos: x.passos || [], ops: [] }));
+    .map((x) => ({ chave: x.chave, quando: x.quando, titulo: CODIGO.test(x.titulo) ? nomeDaTela(x.titulo) : x.titulo, r: x.r, segundos: x.segundos || 0, ate: Boolean(x.ate && x.segundos), texto: x.frases.join(' '), passos: x.passos || [], ops: [] }))
+    .sort((a, b) => ms(a.quando) - ms(b.quando));
   for (const [tipo, onde, texto] of casosDaSessao(s)) {
     const alvo = tipo === 'sem_acao' ? prontas.at(-1) : prontas.findLast((x) => x.chave === onde) || prontas.at(-1);
     alvo?.ops.push({ tipo, texto: tipo === 'lento' ? `Demorou para abrir. A meta é ${META_ABERTURA_MS / 1000} s.` : /[.”]$/.test(texto) ? texto : `${texto}.` });
@@ -238,7 +223,9 @@ export function contar(etapas) {
   return { etapas: etapas.length, certo: n('certo'), olhou: n('olhou'), semtela: n('semtela'), ruim: n('parou') + n('erro'), ops: etapas.filter((x) => x.ops.length).length };
 }
 
+export const tempoDe = (x) => `${x.ate ? 'até ' : ''}${duracao(x.segundos)}`;
+
 // O dia inteiro em texto, para levar à conversa com o Claude.
 export function emTexto(nome, dataPorExtenso, blocos, horaDe) {
-  return blocos.map((b) => `${nome}, ${b.empresa}, ${dataPorExtenso}\n${b.etapas.map((x) => `- ${horaDe(x.quando)} ${x.titulo} [${SELOS[x.r]}${x.segundos ? `, ${duracao(x.segundos)}` : ''}] ${x.texto}${x.ops.map((o) => ` OPORTUNIDADE (${TIPOS[o.tipo].nome.toLowerCase()}): ${o.texto}`).join('')}`).join('\n')}`).join('\n\n');
+  return blocos.map((b) => `${nome}, ${b.empresa}, ${dataPorExtenso}\n${b.etapas.map((x) => `- ${horaDe(x.quando)} ${x.titulo} [${SELOS[x.r]}${x.segundos ? `, ${tempoDe(x)}` : ''}] ${x.texto}${x.ops.map((o) => ` OPORTUNIDADE (${TIPOS[o.tipo].nome.toLowerCase()}): ${o.texto}`).join('')}`).join('\n')}`).join('\n\n');
 }

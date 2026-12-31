@@ -490,17 +490,22 @@ test('navegação conta como uso, sem virar função', () => {
 test('o que a Raiz fez pela pessoa não é uso dela', () => {
   assert.equal(montarSessoes([{ ...ev('10:00', 'app', 'Favorito'), dados: { canal: 'claude' } }], ana).length, 0);
 });
-test('jornada: lista e ficha são uma etapa, com o tempo da ficha', () => {
-  const l = etapas(ev('10:00', 'app_login', 'login'), tl('10:00', 'hoje', undefined, 'abertura'), tl('10:01', 'ativos', 60), tl('10:02', 'ativos.ficha-ativo', 16), tl('10:03', 'alertas', 57));
-  assert.deepEqual(l.map((x) => [x.titulo, x.segundos]), [['Entrou no app', 0], ['Ficha do ativo', 57], ['Alertas', 0]]);
-  assert.match(l[1].texto, /não diz qual.*16 s/);
-  const [x] = etapas(nav('10:00', 'nav.tela', { tela: 'ativos.ficha-ativo', bem: 'Sítio Exemplo' }));
-  assert.equal(x.titulo, 'Sítio Exemplo');
+test('jornada: cada tela, aba e painel é uma etapa, com o próprio tempo', () => {
+  const l = etapas(ev('10:00', 'app_login', 'login'), tl('10:00', 'hoje', undefined, 'abertura'), tl('10:01', 'ativos', 60), tl('10:02', 'ativos.ficha-ativo', 3), tl('10:03', 'resumo', 57),
+    nav('10:04', 'nav.painel', { tela: 'menu_conta', de: 'resumo' }), tl('10:05', 'socios', 120), tl('10:06', 'ativos.ficha-ativo.movimento', 9));
+  assert.deepEqual(l.map((x) => [x.titulo, J.tempoDe(x)]), [['Entrou no app', ''], ['Hoje', '1 min'], ['Patrimônio', '3 s'], ['Ficha do ativo', '57 s'], ['Financeiro: resumo do mês', '2 min'],
+    ['Menu das iniciais', 'até 1 min'], ['Financeiro: sócios', '9 s'], ['Ficha do ativo: financeiro', '']]);
+  assert.equal(l[5].texto, 'Aberto em Financeiro: resumo do mês.');
 });
-test('jornada: telas da mesma área se juntam e a passagem rápida vira frase', () => {
-  const l = etapas(tl('10:00', 'alertas'), tl('10:01', 'resumo', 4), tl('10:02', 'mensal', 50), tl('10:03', 'hoje', 9));
-  assert.deepEqual(l.map((x) => [x.titulo, x.segundos, x.r]), [['Financeiro', 59, 'olhou'], ['Hoje', 0, 'olhou']]);
-  assert.match(l[0].texto, /resumo do mês e recebimentos do mês.*passou por Alertas/);
+test('jornada: ficha diz qual bem, e o painel com tempo entra na hora em que abriu', () => {
+  const l = etapas(tl('10:00', 'alertas'), nav('10:01', 'nav.tela', { tela: 'ativos.ficha-ativo.movimento', bem: 'Sítio Exemplo', segundos: 60 }), tl('10:03', 'hoje', 120), nav('10:03', 'nav.painel', { tela: 'menu_conta', segundos: 30 }));
+  assert.deepEqual(l.map((x) => x.titulo), ['Alertas', 'Sítio Exemplo: financeiro', 'Menu das iniciais', 'Hoje']);
+});
+test('jornada: aparelho aparece na entrada, e outro aparelho aparece onde mudou', () => {
+  const pc = { tipo: 'computador', sistema: 'Windows 11', navegador: 'Edge', instalado: true };
+  const l = etapas(ev('10:00', 'app_login', 'login'), nav('10:00', 'nav.tela', { tela: 'hoje', via: 'abertura', aparelho: pc }), nav('10:20', 'nav.tela', { tela: 'alertas', aparelho: { tipo: 'celular', sistema: 'iOS', navegador: 'Safari' } }));
+  assert.deepEqual(l.map((x) => x.texto), ['Computador, Windows 11, Edge, app instalado.', '', 'iPhone, Safari.']);
+  assert.equal(J.aparelhoEmTexto({ tipo: 'celular', sistema: 'Android', modelo: 'Samsung SM-X1', navegador: 'Chrome' }), 'Celular Samsung SM-X1, Android, Chrome');
 });
 test('jornada: formulário sem gravar é oportunidade; gravado, não', () => {
   const [, x] = etapas(tl('10:00', 'alertas'), nav('10:02', 'nav.painel', { tela: 'form.novo_recibo', resultado: 'desistiu', segundos: 23 }));
@@ -511,8 +516,8 @@ test('jornada: formulário sem gravar é oportunidade; gravado, não', () => {
 test('jornada: abertura acima de 8 s e visita sem ação são oportunidade', () => {
   const login = (t) => ({ ...ev('10:00', 'app_login', 'login'), dados: { abertura_ms: t } });
   const tipos = (t) => etapas(login(t), tl('10:00', 'hoje', undefined, 'abertura'), tl('10:05', 'alertas', 300)).map((x) => x.ops.map((o) => o.tipo));
-  assert.deepEqual(tipos(9900), [['lento'], ['sem_acao']]);
-  assert.deepEqual(tipos(7900), [[], ['sem_acao']]);
+  assert.deepEqual(tipos(9900), [['lento'], [], ['sem_acao']]);
+  assert.deepEqual(tipos(7900), [[], [], ['sem_acao']]);
 });
 test('jornada: sem telas gravadas não se diz que a pessoa não fez nada', () => {
   const [x] = etapas(ev('10:00', 'app_login', 'login'));

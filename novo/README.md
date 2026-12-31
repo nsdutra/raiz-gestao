@@ -1,6 +1,6 @@
 # Raiz Gestão, console novo
 
-Versão 1.21.0. Vive em `/novo/` ao lado do console atual, que segue valendo até a troca.
+Versão 1.22.0. Vive em `/novo/` ao lado do console atual, que segue valendo até a troca.
 
 - **Listas fechadas.** `js/banco.js` separa o que pode ser lido do que pode ser gravado. Hoje e Uso só leem; as outras abas gravam, sempre com confirmação.
 - **Acesso.** O mesmo login do Raiz. Quem decide é o banco, por `fn_sou_master`.

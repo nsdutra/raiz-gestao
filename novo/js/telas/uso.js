@@ -1,7 +1,7 @@
-// VERSÃO: v2.0.0 (31/12/2026)
+// VERSÃO: v2.1.0 (31/12/2026)
 import { carregarAvulsa, carregarNavegacao, carregarUso, esquecer, gravarAjustes, lerAjustes } from '../uso-dados.js';
 import { naSemana, porFuncao, resumo, RESULTADOS, INTERVALO_MIN, resolveu, somaDias } from '../sessoes.js';
-import { contar, duracao, emTexto, jornada, naoDeuCerto, SELOS } from '../jornada.js';
+import { contar, emTexto, jornada, naoDeuCerto, SELOS, tempoDe } from '../jornada.js';
 import { alvosDaLeitura, noFiltro, porEmpresa } from '../navegacao.js';
 import { conversa, ondeParou } from '../conversa.js';
 import { ABERTURA_LENTA_MS, montarOportunidades, PASSOS_BONS, TIPOS } from '../oportunidades.js';
@@ -87,7 +87,7 @@ const diaSemana = (dia) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', w
 const VER = { todas: ['Todas as etapas', () => true], nao: ['Não deram certo', naoDeuCerto], op: ['Oportunidades', (x) => x.ops.length > 0] };
 
 const etapa = (x) => `<li class="etapa ${x.r}"><time>${hora(x.quando)}</time><div class="trilho"><i></i></div><div class="passo-j">
-  <div class="cabeca-j"><h3>${esc(x.titulo)}</h3><span class="selo">${SELOS[x.r]}</span>${x.segundos ? `<small>${duracao(x.segundos)}</small>` : ''}</div>
+  <div class="cabeca-j"><h3>${esc(x.titulo)}</h3><span class="selo">${SELOS[x.r]}</span>${x.segundos ? `<small>${tempoDe(x)}</small>` : ''}</div>
   ${x.texto ? `<p>${esc(x.texto)}</p>` : ''}
   ${x.ops.length ? `<div class="chance"><b>Oportunidade</b>${x.ops.map((o) => `<p>${esc(o.texto)}</p>`).join('')}</div>` : ''}
   ${x.passos.length ? `<details><summary>Ver a conversa</summary><ol class="tempo">${x.passos.map(passo).join('')}</ol></details>` : ''}</div></li>`;
@@ -170,7 +170,7 @@ function pintar(alvo) {
 }
 
 const quemEntra = () => secao('conta', 'Quem entra na conta', '', `<p>${plural(dados.pessoas.filter((p) => !p.conta).length, 'cadastro ficou', 'cadastros ficaram')} de fora: os seus e os de teste.</p><button data-a="quem">Ajustar</button>
-      <details class="regra"><summary>Como isto é calculado</summary><p><b>Deu certo:</b> a função terminou, o formulário foi gravado ou o robô respondeu. <b>Só olhou:</b> abriu a tela sem começar nada. <b>Não concluiu:</b> saiu do formulário sem gravar ou deixou o robô sem resposta. <b>Deu erro:</b> o app ou o robô falhou, ou o robô não entendeu.</p><p><b>Oportunidade:</b> formulário aberto e não gravado, erro, mais de ${PASSOS_BONS} respostas do robô até concluir, mais de ${ABERTURA_LENTA_MS / 1000} segundos para abrir o app ou uma visita inteira sem usar nada.</p><p>O app só diz quanto tempo durou uma tela quando a pessoa sai dela: a última fica sem tempo.</p><p>Nos números, uma sessão junta tudo o que a pessoa fez no app e no robô com menos de ${INTERVALO_MIN} minutos de intervalo. Avisos enviados pelo robô e o que a Raiz fez pela pessoa não contam como uso.</p><p>O registro de telas começou em 28/12/2026. O banco quase nunca guarda o que a pessoa digitou, e conteúdo de saúde não aparece.</p></details>`);
+      <details class="regra"><summary>Como isto é calculado</summary><p><b>Deu certo:</b> a função terminou, o formulário foi gravado ou o robô respondeu. <b>Só olhou:</b> abriu a tela sem começar nada. <b>Não concluiu:</b> saiu do formulário sem gravar ou deixou o robô sem resposta. <b>Deu erro:</b> o app ou o robô falhou, ou o robô não entendeu.</p><p><b>Oportunidade:</b> formulário aberto e não gravado, erro, mais de ${PASSOS_BONS} respostas do robô até concluir, mais de ${ABERTURA_LENTA_MS / 1000} segundos para abrir o app ou uma visita inteira sem usar nada.</p><p>O app só diz quanto tempo durou uma tela quando a pessoa sai dela: a última fica sem tempo. Um painel abre por cima da tela, e o tempo dele também conta no da tela. O iPhone não informa o modelo.</p><p>Nos números, uma sessão junta tudo o que a pessoa fez no app e no robô com menos de ${INTERVALO_MIN} minutos de intervalo. Avisos enviados pelo robô e o que a Raiz fez pela pessoa não contam como uso.</p><p>O registro de telas começou em 28/12/2026. O banco quase nunca guarda o que a pessoa digitou, e conteúdo de saúde não aparece.</p></details>`);
 
 let pedidoNav = null;
 function lerNavegacao() {
