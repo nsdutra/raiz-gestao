@@ -1,11 +1,11 @@
-// VERSÃO: v1.0.0 (29/12/2026)
+// VERSÃO: v1.1.0 (01/01/2027)
 // Regras da tela Plataforma: IA, rotinas e vencimentos. Módulo puro, com testes.
 export const PARTES = { ia: 'IA', rotinas: 'Rotinas', vencimentos: 'Vencimentos', versoes: 'Versões' };
 
 const ROTINAS = {
   'diario-eventos-raiz-patrimonio': 'Resumo diário e cobranças', 'capturar-indicadores-raiz-patrimonio': 'Indicadores econômicos',
   'cotacoes-captura-raiz': 'Tesouro e estimativas', 'cotacoes-captura-cvm-raiz': 'Cotas da CVM', 'cotacoes-brapi-raiz': 'Cotações da bolsa',
-  'fundos-documentos-raiz': 'Documentos de fundos', 'fipe-valores-raiz': 'Tabela FIPE', 'proventos-baixa-raiz': 'Baixa de proventos',
+  'fundos-documentos-raiz': 'Relatórios dos gestores', 'fundos-documentos-cvm-raiz': 'Informes da CVM', 'fipe-valores-raiz': 'Tabela FIPE', 'proventos-baixa-raiz': 'Baixa de proventos',
   'licencas-transicionar-vencidas': 'Licenças vencidas', 'ia-gasto-conferir-raiz': 'Gasto de IA', 'encerrar-ocorrencias-passadas': 'Encerrar ocorrências passadas',
   'agenda-pedidos-expirar-raiz': 'Expirar pedidos da agenda', 'status-rotina-diaria-raiz-patrimonio': 'Mudança automática de status',
   'rotina-casa-semanal-raiz-patrimonio': 'Rotina da casa', 'alimentacao-semanal-raiz-patrimonio': 'Alimentação da semana',
@@ -23,11 +23,15 @@ export const ordenarRotinas = (l) => [...l].sort((a, b) => RESULTADOS[a.resultad
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 export function agenda(cron) {
   const [mi, h, dia, , sem] = cron.split(' ');
+  const faixa = mi.match(/^(\d+)-(\d+)\/\d+$/);
+  if (faixa && /^\d+$/.test(h) && Number(h) >= 3 && dia === '*' && sem === '*') return `todo dia, de ${h - 3}:${faixa[1].padStart(2, '0')} a ${h - 3}:${faixa[2].padStart(2, '0')}`;
   if (!/^\d+$/.test(mi) || !/^\d+$/.test(h)) return cron;
   const local = Number(h) - 3;
   const volta = local < 0 ? 1 : 0;
   const quando = `${(local + 24) % 24}:${mi.padStart(2, '0')}`;
   if (/^\d+$/.test(dia)) return `todo dia ${Number(dia) - volta || 'último'}, ${quando}`;
+  const dias = dia.match(/^(\d+)-(\d+)$/);
+  if (dias) return volta ? cron : `do dia ${dias[1]} ao ${dias[2]}, ${quando}`;
   if (sem === '1-5' && !volta) return `dias úteis, ${quando}`;
   if (/^\d$/.test(sem)) return `${DIAS[(Number(sem) - volta + 7) % 7]}, ${quando}`;
   return sem === '*' ? `todo dia, ${quando}` : cron;
@@ -84,11 +88,20 @@ const DEPENDE = [
 ];
 export const semCadastro = (l) => DEPENDE.filter(([r]) => !l.some((v) => r.test(v.titulo))).map(([, nome, uso]) => ({ nome, uso: uso || 'Funcionamento do Raiz' }));
 
+// Fonte de fora (Banco Central, bolsa, FIPE). Uma falha pode ser passageira; duas rodadas seguidas viram aviso em Hoje.
+export function situacaoFonte(f) {
+  const n = Number(f.seguidas);
+  return n >= 2 ? { tom: 'agora', nome: 'Fora do ar' } : n === 1 ? { tom: 'atencao', nome: 'Falhou na última' } : { tom: 'ok', nome: 'Ok' };
+}
+export const fontesFora = (l) => (l || []).filter((f) => Number(f.seguidas) >= 2);
+
 // Sinais que sobem para a tela Hoje.
 export function sinais(d) {
   const itens = [];
   const ruins = d.rotinas.filter((r) => ['falhou', 'atrasada', 'sem_registro'].includes(r.resultado));
   if (ruins.length) itens.push({ id: 'rotina', nivel: 'agora', titulo: 'Rotina com falha', texto: 'O agendador disparou, mas a rotina não terminou bem.', linhas: ruins.map((r) => [nomeRotina(r.codigo), r.erro || RESULTADOS[r.resultado][1].toLowerCase()]) });
+  const fora = fontesFora(d.fontes);
+  if (fora.length) itens.push({ id: 'fonte', nivel: 'agora', titulo: 'Fonte fora do ar', texto: 'Falhou em duas ou mais rodadas seguidas. Os valores que dependem dela param de atualizar para todos os clientes.', linhas: fora.map((f) => [f.fonte, `${f.seguidas} rodadas seguidas, desde ${f.desde.slice(8, 10)}/${f.desde.slice(5, 7)}${f.erro ? `. ${f.erro}` : ''}`]) });
   const perto = d.vencimentos.filter((v) => !v.recorrente && v.vence && faltam(v.vence, d.hoje) <= 30);
   if (perto.length) itens.push({ id: 'vencimento', nivel: perto.some((v) => faltam(v.vence, d.hoje) <= 15) ? 'agora' : 'semana', titulo: 'Chave ou crédito vencendo', texto: 'Quando vence, o serviço que depende dela para.', linhas: perto.map((v) => [v.titulo, prazo(v, d.hoje).nome.toLowerCase()]) });
   return itens;

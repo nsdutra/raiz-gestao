@@ -314,6 +314,8 @@ test('plataforma: agenda do cron vira horário de Brasília', () => {
   assert.equal(PL.agenda('0 1 * * 0'), 'sábado, 22:00');
   assert.equal(PL.agenda('13 13 3 * *'), 'todo dia 3, 10:13');
   assert.equal(PL.agenda('*/5 * * * *'), '*/5 * * * *');
+  assert.equal(PL.agenda('10-45/5 10 * * *'), 'todo dia, de 7:10 a 7:45');
+  assert.equal(PL.agenda('13 13 3-10 * *'), 'do dia 3 ao 10, 10:13');
 });
 test('plataforma: limite digitado', () => {
   assert.equal(PL.lerLimite(''), null);
@@ -337,6 +339,14 @@ test('plataforma: só falha e vencimento perto sobem para Hoje', () => {
   const s = PL.sinais(d);
   assert.deepEqual(s.map((x) => [x.id, x.nivel, x.linhas.length]), [['rotina', 'agora', 1], ['vencimento', 'semana', 1]]);
   assert.deepEqual(PL.ordenarRotinas(d.rotinas).map((x) => x.codigo), ['a', 'b', 'c']);
+});
+
+test('plataforma: fonte sobe para Hoje só na segunda falha seguida', () => {
+  const f = (fonte, seguidas) => ({ fonte, seguidas, desde: '2026-12-30T09:00', erro: 'HTTP 503' });
+  const s = PL.sinais({ hoje: '2027-01-01', rotinas: [], vencimentos: [], fontes: [f('FIPE', 1), f('Banco Central', 2), f('CVM', 0)] });
+  assert.deepEqual(s.map((x) => [x.id, x.nivel, x.linhas]), [['fonte', 'agora', [['Banco Central', '2 rodadas seguidas, desde 30/12. HTTP 503']]]]);
+  assert.deepEqual([0, 1, 2].map((n) => PL.situacaoFonte(f('x', n)).tom), ['ok', 'atencao', 'agora']);
+  assert.deepEqual(PL.sinais({ hoje: '2027-01-01', rotinas: [], vencimentos: [] }), []);
 });
 
 const FI = await import('../js/ficha.js');

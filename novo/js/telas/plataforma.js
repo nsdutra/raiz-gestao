@@ -1,4 +1,4 @@
-// VERSÃO: v1.0.0 (29/12/2026)
+// VERSÃO: v1.1.0 (01/01/2027)
 import { gravar, ler } from '../banco.js';
 import * as P from '../plataforma.js';
 import { PROVEDOR } from '../atencao.js';
@@ -28,7 +28,11 @@ const corpo = {
     <h2>Falhas em 30 dias</h2>${d.falhas.length ? `<ul class="lista">${d.falhas.map((f) => linha(esc(P.nomeFuncao(f.origem)), `${esc(P.nomeErro(f))}, ${plural(f.vezes, 'vez', 'vezes')}`, `<small>${quando(f.ultima)}</small>`)).join('')}</ul><p><button data-a="levar-ia">Levar ao Claude</button></p>` : '<p>Nenhuma.</p>'}
     <p class="apoio">Valores estimados pela tabela de preços dos modelos.</p>`;
   },
-  rotinas: () => `<ul class="lista">${P.ordenarRotinas(d.rotinas).map((r) => {
+  rotinas: () => `<h2>Fontes de dados</h2><ul class="lista">${(d.fontes || []).map((f) => {
+    const s = P.situacaoFonte(f);
+    return linha(esc(f.fonte), `${f.ultimo_ok ? `Última resposta boa: ${quando(f.ultimo_ok)}` : 'Sem resposta boa em 30 dias'}${Number(f.falhas_30d) ? `. ${plural(f.falhas_30d, 'falha', 'falhas')} em 30 dias` : ''}${f.erro ? `<br>${esc(f.erro)}` : ''}`,
+      `${etiqueta(s.tom, s.nome)}${s.tom === 'ok' ? '' : `<button data-a="levar-fonte" data-p="${esc(f.fonte)}">Levar ao Claude</button>`}`);
+  }).join('')}</ul><h2>Rotinas</h2><ul class="lista">${P.ordenarRotinas(d.rotinas).map((r) => {
     const [tom, nome] = P.RESULTADOS[r.resultado];
     const mais = [r.itens ? `${plural(r.itens, 'item', 'itens')} com erro` : '', r.falhas_30d ? `${plural(r.falhas_30d, 'falha', 'falhas')} em 30 dias` : '', r.ligada ? '' : 'desligada'].filter(Boolean).join('. ');
     return linha(esc(P.nomeRotina(r.codigo)), `${esc(P.agenda(r.agenda))}${r.ultima ? `. Última: ${quando(r.ultima)}` : ''}${mais ? `. ${mais}` : ''}${r.erro ? `<br>${esc(r.erro)}` : ''}`,
@@ -117,7 +121,10 @@ export async function acaoPlataforma(alvo, el) {
     try { await gravar('fn_plataforma_vencimento_salvar', { p_item: v.id, p_titulo: null, p_vence: v.vence }); } catch (e) { avisar(e.message); el.disabled = false; return; }
     await depois(alvo, `Aviso acertado para ${data(v.vence)}.`);
   } else if (a === 'levar-ia') copiar(`Assunto do console Raiz Gestão: falhas de IA em 30 dias.\n${d.falhas.map((f) => `- ${f.origem}, ${f.modelo}: ${P.nomeErro(f)}, ${f.vezes}x, última em ${f.ultima}`).join('\n')}\n\nFonte: ia_chamadas_tentativas. Investigue a causa, só lendo, e me proponha o que fazer.`);
-  else if (a === 'levar-rotina') {
+  else if (a === 'levar-fonte') {
+    const f = d.fontes.find((x) => x.fonte === p);
+    copiar(`Assunto do console Raiz Gestão: fonte ${f.fonte}.\nRodadas seguidas com falha: ${f.seguidas}, desde ${f.desde}. Última resposta boa: ${f.ultimo_ok || 'nenhuma em 30 dias'}.${f.erro ? `\nErro: ${f.erro}` : ''}\n\nFonte: indicador_captura_execucoes. Veja se o problema é da fonte ou nosso, só lendo, e me proponha o que fazer.`);
+  } else if (a === 'levar-rotina') {
     const r = d.rotinas.find((x) => x.codigo === p);
     copiar(`Assunto do console Raiz Gestão: rotina ${r.codigo}.\nResultado: ${P.RESULTADOS[r.resultado][1]}. Última: ${r.ultima}. Falhas em 30 dias: ${r.falhas_30d}. Itens com erro: ${r.itens}.${r.erro ? `\nErro: ${r.erro}` : ''}\n\nFontes: cron.job_run_details e indicador_captura_execucoes. Investigue a causa, só lendo, e me proponha o que fazer.`);
   }
